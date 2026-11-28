@@ -1,0 +1,78 @@
+import Icon from './components/Icon.jsx';
+import { Navigate, NavLink, Outlet, Route, Routes } from 'react-router-dom';
+import { useAuth } from './auth.jsx';
+import Login from './pages/Login.jsx';
+import Register from './pages/Register.jsx';
+import Dashboard from './pages/Dashboard.jsx';
+import NewReceipt from './pages/NewReceipt.jsx';
+import ReceiptView from './pages/ReceiptView.jsx';
+import Settings from './pages/Settings.jsx';
+
+function Shell() {
+  const { business, logout } = useAuth();
+  return (
+    <>
+      <a className="skip-link" href="#main">
+        Skip to content
+      </a>
+      <header className="topbar">
+        <div className="topbar-inner">
+          <div className="brand">
+            {business.logoDataUrl ? (
+              <img src={business.logoDataUrl} alt="" className="brand-logo" />
+            ) : (
+              <span className="brand-dot" aria-hidden="true" />
+            )}
+            <span className="brand-name">{business.businessName}</span>
+          </div>
+          <nav className="nav" aria-label="Main">
+            <NavLink to="/" end>
+              <Icon name="receipt" /> Receipts
+            </NavLink>
+            <NavLink to="/receipts/new">
+              <Icon name="plus" /> New receipt
+            </NavLink>
+            <NavLink to="/settings">
+              <Icon name="settings" /> Settings
+            </NavLink>
+            <button type="button" className="link-btn" onClick={logout}>
+              <Icon name="logout" /> Sign out
+            </button>
+          </nav>
+        </div>
+      </header>
+      <main className="container" id="main">
+        <Outlet />
+      </main>
+    </>
+  );
+}
+
+function Protected() {
+  const { business, loading } = useAuth();
+  if (loading) return <p className="center muted">Loading…</p>;
+  if (!business) return <Navigate to="/login" replace />;
+  return <Shell />;
+}
+
+function GuestOnly({ children }) {
+  const { business, loading } = useAuth();
+  if (loading) return <p className="center muted">Loading…</p>;
+  return business ? <Navigate to="/" replace /> : children;
+}
+
+export default function App() {
+  return (
+    <Routes>
+      <Route path="/login" element={<GuestOnly><Login /></GuestOnly>} />
+      <Route path="/register" element={<GuestOnly><Register /></GuestOnly>} />
+      <Route element={<Protected />}>
+        <Route path="/" element={<Dashboard />} />
+        <Route path="/receipts/new" element={<NewReceipt />} />
+        <Route path="/receipts/:id" element={<ReceiptView />} />
+        <Route path="/settings" element={<Settings />} />
+      </Route>
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  );
+}
