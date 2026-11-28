@@ -9,7 +9,7 @@ import { parseReceiptInput } from '../utils/receiptInput.js';
 import { EMAIL_RE, clean } from '../utils/businessInput.js';
 import { buildReceiptPdf } from '../utils/pdf.js';
 import { isMailConfigured, sendReceiptEmail } from '../utils/mailer.js';
-import { buildShareMessage, buildSignMessage, buildWhatsAppUrl, normalizePhone, publicBaseUrl } from '../utils/whatsapp.js';
+import { buildFileMessage, buildShareMessage, buildSignMessage, buildWhatsAppUrl, normalizePhone, publicBaseUrl } from '../utils/whatsapp.js';
 import { parseSignature } from '../utils/signature.js';
 import { appBaseUrl } from '../utils/resetToken.js';
 
@@ -121,9 +121,12 @@ router.get('/:id/share', async (req, res) => {
     const signUrl = `${appBaseUrl()}/sign/${receipt.signToken}`;
     sign = { url: signUrl, whatsappUrl: buildWhatsAppUrl(phone, buildSignMessage({ business: req.business, receipt, url: signUrl })) };
   }
+  const fileMessage = buildFileMessage({ business: req.business, receipt });
   res.json({
     url,
     message,
+    fileMessage,
+    fileWhatsappUrl: buildWhatsAppUrl(phone, fileMessage),
     whatsappUrl: buildWhatsAppUrl(phone, message),
     hasPhone: Boolean(phone),
     emailEnabled: isMailConfigured(),

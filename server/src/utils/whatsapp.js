@@ -49,6 +49,12 @@ export function buildShareMessage({ business, receipt, url }) {
   return `Hello ${receipt.customerName},\n\nThank you for your purchase from ${business.businessName}. Your receipt ${receipt.receiptNumber} (${total}) is ready:\n${url}`;
 }
 
+// Used when the PDF itself is attached, so there is no link in the text.
+export function buildFileMessage({ business, receipt }) {
+  const total = formatMoney(receipt.total, receipt.currency);
+  return `Hello ${receipt.customerName},\n\nThank you for your purchase from ${business.businessName}. Your receipt ${receipt.receiptNumber} (${total}) is attached.`;
+}
+
 export function buildSignMessage({ business, receipt, url }) {
   const total = formatMoney(receipt.total, receipt.currency);
   return `Hello ${receipt.customerName},\n\nThank you for your purchase from ${business.businessName}. Please confirm you received receipt ${receipt.receiptNumber} (${total}) by signing here:\n${url}`;

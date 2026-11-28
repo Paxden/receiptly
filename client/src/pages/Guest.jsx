@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api, { errorMessage } from '../api.js';
 import BusinessForm from '../components/BusinessForm.jsx';
@@ -7,6 +7,7 @@ import Logo from '../components/Logo.jsx';
 import ReceiptForm from '../components/ReceiptForm.jsx';
 import { computeTotals, formatMoney } from '../money.js';
 import { normalizePhone } from '../phone.js';
+import { canShareFiles, sharePdfFile } from '../shareReceipt.js';
 
 // Guest mode: no account. Business details stay on this device (localStorage), the receipt PDF
 // is made by the server on request and nothing is saved there.
@@ -199,22 +200,17 @@ function GuestResult({ result, profile, onAnother }) {
   const text = `Hello ${result.customerName},\n\nThank you for your purchase from ${fields.businessName}. Your receipt ${result.receiptNumber} for ${total} is attached.`;
   const waUrl = `https://wa.me/${phone || ''}?text=${encodeURIComponent(text)}`;
 
-  const canShareFiles = useMemo(() => {
-    try {
-      return (
-        typeof navigator.canShare === 'function' &&
-        navigator.canShare({ files: [new File(['x'], 'x.pdf', { type: 'application/pdf' })] })
-      );
-    } catch {
-      return false;
-    }
-  }, []);
+  const fileShare = canShareFiles();
 
-  async function shareFile() {
+  async function sendPdf() {
+    setMsg('');
+    const tab = fileShare ? null : window.open('', '_blank');
     try {
-      await navigator.share({ files: [new File([result.blob], filename, { type: 'application/pdf' })], text });
-    } catch (err) {
-      if (err?.name !== 'AbortError') setMsg('Could not open the share sheet. Download the PDF and attach it in WhatsApp.');
+      const out = await sharePdfFile({ blob: result.blob, filename, text, fallbackUrl: waUrl, tab });
+      if (out === 'downloaded') setMsg('PDF downloaded. In the WhatsApp chat that opened, tap the paperclip and attach it.');
+    } catch {
+      tab?.close();
+      setMsg('Could not send the PDF. Download it and attach it in WhatsApp instead.');
     }
   }
 
@@ -240,27 +236,17 @@ function GuestResult({ result, profile, onAnother }) {
       <section className="card share-card" aria-labelledby="g-share">
         <h2 id="g-share">Send to {result.customerName}</h2>
         <div className="actions">
-          {canShareFiles && (
-            <button type="button" className="btn btn-whatsapp" onClick={shareFile}>
-              <Icon name="share" /> Share PDF
-            </button>
-          )}
-          <a
-            className={`btn ${canShareFiles ? 'btn-secondary' : 'btn-whatsapp'}`}
-            href={waUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Icon name="share" /> Open WhatsApp
-          </a>
+          <button type="button" className="btn btn-whatsapp" onClick={sendPdf}>
+            <Icon name="share" /> Send PDF on WhatsApp
+          </button>
         </div>
         <p className="hint">
-          {canShareFiles
-            ? 'Share PDF attaches the receipt in WhatsApp. '
-            : 'WhatsApp cannot attach a file from a link, so download the PDF first, then attach it in the chat. '}
+          {fileShare
+            ? `Your phone's share sheet opens with the PDF attached. Choose WhatsApp, then ${result.customerName}. `
+            : 'The PDF downloads and WhatsApp opens. Tap the paperclip, choose Document and pick the PDF. '}
           {!phone && 'No valid phone number was entered, so WhatsApp will ask you to pick the contact.'}
         </p>
-        {msg && <p className="error" role="alert">{msg}</p>}
+        {msg && <p className="success" role="status">{msg}</p>}
       </section>
 
       <section className="card upsell">

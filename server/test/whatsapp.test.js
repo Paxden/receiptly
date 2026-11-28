@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildShareMessage, buildSignMessage, buildWhatsAppUrl, normalizePhone } from '../src/utils/whatsapp.js';
+import { buildFileMessage, buildShareMessage, buildSignMessage, buildWhatsAppUrl, normalizePhone } from '../src/utils/whatsapp.js';
 
 test('normalizePhone: Nigerian formats become international digits', () => {
   assert.equal(normalizePhone('0803 000 0000', 'Nigeria'), '2348030000000');
@@ -43,6 +43,13 @@ test('buildShareMessage and buildWhatsAppUrl', () => {
   });
   assert.match(ask, /Please confirm you received receipt AMK-00001 \(NGN 500\.00\) by signing here:/);
   assert.match(ask, /https:\/\/app\.example\.com\/sign\/tok$/);
+
+  const file = buildFileMessage({
+    business: { businessName: 'Amaka Fabrics' },
+    receipt: { customerName: 'Ada', receiptNumber: 'AMK-00001', total: 500, currency: 'NGN' },
+  });
+  assert.match(file, /Your receipt AMK-00001 \(NGN 500\.00\) is attached\.$/);
+  assert.ok(!/https?:/.test(file), 'file message has no link');
 
   const withPhone = buildWhatsAppUrl('2348030000000', msg);
   assert.ok(withPhone.startsWith('https://wa.me/2348030000000?text='));

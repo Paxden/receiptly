@@ -809,6 +809,18 @@ input[aria-invalid='true'] {
   opacity: 0.5;
   cursor: wait;
 }
+.more-ways {
+  margin-top: 12px;
+}
+.more-ways summary {
+  cursor: pointer;
+  font-size: 0.9375rem;
+  color: var(--navy-muted);
+  padding: 6px 0;
+}
+.more-ways .actions {
+  margin-top: 8px;
+}
 .btn-whatsapp {
   border-color: var(--navy);
   background: var(--navy);

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import Icon from '../components/Icon.jsx';
+import { canShareFiles, sharePdfFile } from '../shareReceipt.js';
 import api, { errorMessage } from '../api.js';
 import { formatDate, formatMoney } from '../money.js';
 
@@ -48,23 +49,30 @@ export default function Dashboard() {
   const patch = (id, fields) =>
     setData((d) => ({ ...d, receipts: d.receipts.map((r) => (r._id === id ? { ...r, ...fields } : r)) }));
 
-  // Open WhatsApp straight from the list. The tab is opened first (inside the click) so popup
-  // blockers allow it, then pointed at the WhatsApp link once the server has made it.
+  // Send the PDF from the list. Phones get the share sheet with the file attached; computers get the PDF
+  // downloaded and WhatsApp opened at the customer's chat. The fallback tab is opened inside the tap.
   async function shareWhatsApp(r) {
-    const tab = window.open('', '_blank');
+    const tab = canShareFiles() ? null : window.open('', '_blank');
     setBusyId(r._id);
     setError('');
     setNotice('');
     try {
-      const { data: share } = await api.get(`/receipts/${r._id}/share`);
-      if (tab) {
-        tab.opener = null;
-        tab.location.href = share.whatsappUrl;
-      } else {
-        window.location.href = share.whatsappUrl;
+      const [{ data: share }, pdf] = await Promise.all([
+        api.get(`/receipts/${r._id}/share`),
+        api.get(`/receipts/${r._id}/pdf`, { responseType: 'blob' }),
+      ]);
+      const result = await sharePdfFile({
+        blob: pdf.data,
+        filename: `Receipt-${r.receiptNumber}.pdf`,
+        text: share.fileMessage,
+        fallbackUrl: share.fileWhatsappUrl,
+        tab,
+      });
+      if (result !== 'cancelled') {
+        const res = await api.post(`/receipts/${r._id}/shared`);
+        patch(r._id, { sharedAt: res.data.receipt.sharedAt });
       }
-      const res = await api.post(`/receipts/${r._id}/shared`);
-      patch(r._id, { sharedAt: res.data.receipt.sharedAt });
+      if (result === 'downloaded') setNotice('PDF downloaded. In the WhatsApp chat that opened, tap the paperclip and attach it.');
     } catch (err) {
       tab?.close();
       setError(errorMessage(err));
@@ -166,8 +174,8 @@ export default function Dashboard() {
                           <button
                             type="button"
                             className="icon-btn"
-                            title="Share on WhatsApp"
-                            aria-label={`Share receipt ${r.receiptNumber} on WhatsApp`}
+                            title="Send PDF on WhatsApp"
+                            aria-label={`Send receipt ${r.receiptNumber} PDF on WhatsApp`}
                             disabled={busyId === r._id}
                             onClick={() => shareWhatsApp(r)}
                           >

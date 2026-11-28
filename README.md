@@ -42,7 +42,14 @@ On a receipt, **Ask customer to sign** sends a WhatsApp message with a link (`/s
 
 ## WhatsApp sharing
 
-From the receipts list, tap the share icon on any row to share it on WhatsApp (or the mail icon to email it again), as many times as you like. You can also open a receipt and tap **Share on WhatsApp**. WhatsApp opens with the customer's number (taken from the receipt, converted using the business's country) and a ready message containing a short private link to the PDF (`/r/<token>`). A WhatsApp link can never attach a file (only the paid WhatsApp Business API can), which is why phones also get **Send PDF file**. On phones, **Share PDF file** attaches the actual PDF. The link is a long random token, needs no login, and is served from `/api/public/receipts/<token>/receipt.pdf`. If your API sits behind a custom domain, set `PUBLIC_API_URL` in `server/.env`.
+**Send PDF on WhatsApp** sends the receipt as a file, not a link.
+
+- **Phones:** the share sheet opens with the PDF attached. Choose WhatsApp, then the customer.
+- **Computers:** the PDF downloads and WhatsApp opens at the customer's chat (number taken from the receipt and converted using the business's country). Tap the paperclip and attach the PDF.
+- The same button is the share icon on each row of the receipts list, so a receipt can be sent again any time.
+- Under "Send a link instead" there is a link message and a Copy link button. Those use a short private link (`/r/<token>`) that needs no login. Set `PUBLIC_API_URL` if your API has a custom domain.
+
+WhatsApp does not let a website put a file into a chat on its own: a link can only carry text. Delivering the file automatically with no tap from the owner needs the paid WhatsApp Business Cloud API (a Meta business account, a dedicated number and approved message templates).
 
 ## Gmail setup (email from your own Gmail, works on Render free)
 

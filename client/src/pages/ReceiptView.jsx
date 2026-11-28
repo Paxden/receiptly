@@ -4,12 +4,14 @@ import Icon from '../components/Icon.jsx';
 import SignaturePad from '../components/SignaturePad.jsx';
 import api, { errorMessage } from '../api.js';
 import { formatDate, formatMoney } from '../money.js';
+import { canShareFiles, sharePdfFile } from '../shareReceipt.js';
 
 export default function ReceiptView() {
   const { id } = useParams();
   const { state } = useLocation();
   const [receipt, setReceipt] = useState(null);
   const [pdfUrl, setPdfUrl] = useState(null);
+  const [pdfBlob, setPdfBlob] = useState(null); // kept ready so sharing can start straight from the tap
   const [share, setShare] = useState(null);
   const [copied, setCopied] = useState(false);
   const [emailing, setEmailing] = useState(false);
@@ -20,6 +22,7 @@ export default function ReceiptView() {
 
   const loadPdf = useCallback(async () => {
     const res = await api.get(`/receipts/${id}/pdf`, { responseType: 'blob' });
+    setPdfBlob(res.data);
     setPdfUrl(URL.createObjectURL(res.data));
   }, [id]);
 
@@ -111,22 +114,30 @@ export default function ReceiptView() {
     }
   }
 
-  // Phones can attach the actual PDF through the share sheet; desktops fall back to the link.
-  async function sharePdfFile() {
+  async function sendPdf() {
+    setError('');
+    setFlash('');
+    // open the fallback tab inside the tap itself, so the browser does not block it
+    const tab = canShareFiles() ? null : window.open('', '_blank');
     try {
-      const res = await api.get(`/receipts/${id}/pdf`, { responseType: 'blob' });
-      const file = new File([res.data], `Receipt-${receipt.receiptNumber}.pdf`, { type: 'application/pdf' });
-      await navigator.share({ files: [file], text: share.message });
-      markShared();
-    } catch (err) {
-      if (err?.name !== 'AbortError') setError('Could not open the share sheet. Use the WhatsApp button instead.');
+      const result = await sharePdfFile({
+        blob: pdfBlob,
+        filename: `Receipt-${receipt.receiptNumber}.pdf`,
+        text: share.fileMessage,
+        fallbackUrl: share.fileWhatsappUrl,
+        tab,
+      });
+      if (result !== 'cancelled') markShared();
+      if (result === 'downloaded') {
+        setFlash('PDF downloaded. In the WhatsApp chat that opened, tap the paperclip and attach it.');
+      }
+    } catch {
+      tab?.close();
+      setError('Could not send the PDF. Download it and attach it in WhatsApp instead.');
     }
   }
 
-  const canShareFiles =
-    typeof navigator !== 'undefined' &&
-    typeof navigator.canShare === 'function' &&
-    navigator.canShare({ files: [new File(['x'], 'x.pdf', { type: 'application/pdf' })] });
+  const fileShare = canShareFiles();
 
   async function voidReceipt() {
     if (!window.confirm('Void this receipt? It stays on record but is marked VOID and excluded from your totals.')) {
@@ -178,40 +189,40 @@ export default function ReceiptView() {
         <section className="card share-card" aria-labelledby="share-title">
           <h2 id="share-title">Send to {receipt.customerName}</h2>
           <div className="actions">
-            <a
-              className="btn btn-whatsapp"
-              href={share?.whatsappUrl || undefined}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-disabled={!share}
-              onClick={markShared}
-            >
-              <Icon name="share" /> Share on WhatsApp
-            </a>
-            {canShareFiles && (
-              <button type="button" className="btn btn-secondary" onClick={sharePdfFile} disabled={!share}>
-                <Icon name="download" /> Send PDF file
-              </button>
-            )}
+            <button type="button" className="btn btn-whatsapp" onClick={sendPdf} disabled={!share || !pdfBlob}>
+              <Icon name="share" /> Send PDF on WhatsApp
+            </button>
             {share?.emailEnabled && receipt.customerEmail && (
               <button type="button" className="btn btn-secondary" onClick={sendEmail} disabled={emailing}>
                 <Icon name="mail" /> {emailing ? 'Sending…' : receipt.emailedAt ? 'Email again' : 'Email PDF'}
               </button>
             )}
-            <button type="button" className="btn btn-secondary" onClick={copyLink} disabled={!share}>
-              <Icon name={copied ? 'check' : 'copy'} /> {copied ? 'Link copied' : 'Copy link'}
-            </button>
           </div>
           <p className="hint">
-            {share && !share.hasPhone
-              ? 'No valid phone number on this receipt, so WhatsApp will ask you to pick the contact. '
-              : ''}
-            {canShareFiles
-              ? 'Share on WhatsApp sends a message with a link to the PDF. To attach the real PDF file, tap Send PDF file and pick WhatsApp. '
-              : 'WhatsApp cannot attach a file from a link, so this sends a link to the PDF. To send the file itself, download the PDF and attach it in the chat. '}
+            {fileShare
+              ? `Your phone's share sheet opens with the PDF attached. Choose WhatsApp, then ${receipt.customerName}.`
+              : `The PDF downloads and WhatsApp opens${share?.hasPhone ? ` at ${receipt.customerName}'s chat` : ''}. Tap the paperclip, choose Document and pick the PDF.`}
             {receipt.sharedAt && ` Last shared ${new Date(receipt.sharedAt).toLocaleString()}.`}
             {receipt.emailedAt && ` Last emailed to ${receipt.emailedTo} on ${new Date(receipt.emailedAt).toLocaleString()}.`}
           </p>
+          <details className="more-ways">
+            <summary>Send a link instead</summary>
+            <div className="actions">
+              <a
+                className="btn btn-secondary"
+                href={share?.whatsappUrl || undefined}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-disabled={!share}
+                onClick={markShared}
+              >
+                <Icon name="share" /> WhatsApp link message
+              </a>
+              <button type="button" className="btn btn-secondary" onClick={copyLink} disabled={!share}>
+                <Icon name={copied ? 'check' : 'copy'} /> {copied ? 'Link copied' : 'Copy link'}
+              </button>
+            </div>
+          </details>
         </section>
       )}
 
