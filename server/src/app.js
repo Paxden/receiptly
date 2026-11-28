@@ -8,7 +8,7 @@ import rateLimit from 'express-rate-limit';
 import authRoutes from './routes/auth.js';
 import businessRoutes from './routes/business.js';
 import receiptRoutes from './routes/receipts.js';
-import publicRoutes from './routes/public.js';
+import publicRoutes, { servePublicPdf } from './routes/public.js';
 import guestRoutes from './routes/guest.js';
 import { notFound, errorHandler } from './middleware/errors.js';
 
@@ -80,6 +80,7 @@ export function createApp() {
 
   app.get('/api/health', (_req, res) => res.json({ ok: true }));
   app.use('/api/public', publicLimiter, publicRoutes);
+  app.get('/r/:token', publicLimiter, servePublicPdf); // short link used in WhatsApp messages
   app.use('/api/guest', guestLimiter, guestRoutes);
   app.use('/api/auth/forgot', forgotLimiter);
   app.use('/api/auth', authLimiter, authRoutes);

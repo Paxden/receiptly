@@ -36,9 +36,13 @@ npm run dev                          # API on :5000, web app on http://localhost
 - **Forgot password**: emails a single-use link that expires in 1 hour. Only a hash of the token is stored, and the reply is the same whether or not the email is registered. It needs email set up (see Gmail setup); without it the request is accepted but nothing is sent. The link points at `APP_URL`, or the first entry of `CLIENT_URL` if `APP_URL` is not set.
 - Registration asks for the password twice.
 
+## Customer signature
+
+On a receipt, **Ask customer to sign** sends a WhatsApp message with a link (`/sign/<token>` on the web app). The customer sees the items and total, draws a signature with a finger or mouse, and it is added to the receipt PDF. **Sign on this device** lets the customer sign on the owner's phone instead. A receipt can be signed once and is then locked; voided receipts cannot be signed. The signing link uses `APP_URL`, or the first `CLIENT_URL`. Signatures are small PNGs stored with the receipt and are never included in list responses.
+
 ## WhatsApp sharing
 
-From the receipts list, tap the share icon on any row to share it on WhatsApp (or the mail icon to email it again), as many times as you like. You can also open a receipt and tap **Share on WhatsApp**. WhatsApp opens with the customer's number (taken from the receipt, converted using the business's country) and a ready message containing a private link to the PDF. On phones, **Share PDF file** attaches the actual PDF. The link is a long random token, needs no login, and is served from `/api/public/receipts/<token>/receipt.pdf`. If your API sits behind a custom domain, set `PUBLIC_API_URL` in `server/.env`.
+From the receipts list, tap the share icon on any row to share it on WhatsApp (or the mail icon to email it again), as many times as you like. You can also open a receipt and tap **Share on WhatsApp**. WhatsApp opens with the customer's number (taken from the receipt, converted using the business's country) and a ready message containing a short private link to the PDF (`/r/<token>`). A WhatsApp link can never attach a file (only the paid WhatsApp Business API can), which is why phones also get **Send PDF file**. On phones, **Share PDF file** attaches the actual PDF. The link is a long random token, needs no login, and is served from `/api/public/receipts/<token>/receipt.pdf`. If your API sits behind a custom domain, set `PUBLIC_API_URL` in `server/.env`.
 
 ## Gmail setup (email from your own Gmail, works on Render free)
 
@@ -95,6 +99,9 @@ client/src
 | POST | `/api/auth/forgot` | `{ email }` sends a reset link |
 | POST | `/api/auth/reset` | `{ token, password, confirmPassword }` |
 | POST | `/api/guest/receipt` | multipart business + `receipt` JSON, returns a PDF, nothing stored |
+| POST | `/api/receipts/:id/signature` | signature drawn on the owner's device |
+| GET | `/api/public/sign/:token`, POST same | customer signing page data / submit signature |
+| GET | `/r/:token` | short public link to the PDF |
 | GET | `/api/receipts/:id/share` | share link + WhatsApp URL |
 | POST | `/api/receipts/:id/shared` | record that it was shared |
 | GET | `/api/public/receipts/:token/receipt.pdf` | public PDF by token |

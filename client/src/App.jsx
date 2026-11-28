@@ -11,6 +11,7 @@ import Settings from './pages/Settings.jsx';
 import ForgotPassword from './pages/ForgotPassword.jsx';
 import ResetPassword from './pages/ResetPassword.jsx';
 import Guest from './pages/Guest.jsx';
+import Sign from './pages/Sign.jsx';
 
 function Shell() {
   const { business, logout } = useAuth();
@@ -88,6 +89,7 @@ export default function App() {
       <Route path="/register" element={<GuestOnly><Register /></GuestOnly>} />
       <Route path="/forgot-password" element={<GuestOnly><ForgotPassword /></GuestOnly>} />
       <Route path="/reset-password" element={<ResetPassword />} />
+      <Route path="/sign/:token" element={<Sign />} />
       <Route path="/guest" element={<GuestOnly><Guest /></GuestOnly>} />
       <Route element={<Protected />}>
         <Route path="/" element={<Dashboard />} />

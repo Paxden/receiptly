@@ -167,6 +167,24 @@ function render(doc, business, receipt) {
     y += h + 30;
   }
 
+  // ---- Customer signature (only once the customer has signed)
+  if (receipt.signatureData && receipt.signatureData.length) {
+    if (y + 100 > pageBottom()) {
+      doc.addPage();
+      y = M;
+    }
+    doc.font('Helvetica-Bold').fontSize(8).fillColor(C.muted).text('CUSTOMER SIGNATURE', M, y);
+    try {
+      doc.image(receipt.signatureData, M, y + 12, { fit: [190, 56] });
+    } catch {
+      // unreadable image: leave the line empty rather than failing the whole receipt
+    }
+    doc.moveTo(M, y + 72).lineTo(M + 200, y + 72).lineWidth(0.75).strokeColor(C.line).stroke();
+    const when = receipt.signedAt ? `  ·  ${formatDate(receipt.signedAt)}` : '';
+    doc.font('Helvetica').fontSize(8).fillColor(C.muted).text(`${receipt.customerName}${when}`, M, y + 77, { width: 260 });
+    y += 100;
+  }
+
   // ---- Footer
   if (y > doc.page.height - 130) doc.addPage();
   const footer = business.footerNote || 'Thank you for your business!';

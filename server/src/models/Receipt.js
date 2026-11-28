@@ -35,6 +35,11 @@ const receiptSchema = new mongoose.Schema(
     // Random, unguessable token for the public PDF link shared on WhatsApp
     shareToken: { type: String, unique: true, sparse: true },
     sharedAt: Date,
+    // Customer signature: a PNG drawn on the owner's phone or on the customer's own phone via signToken
+    signToken: { type: String, unique: true, sparse: true },
+    signatureData: { type: Buffer, select: false },
+    signedAt: Date,
+    signedVia: { type: String, enum: ['device', 'link'] },
   },
   { timestamps: true },
 );

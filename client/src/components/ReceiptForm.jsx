@@ -1,10 +1,13 @@
 import { useMemo, useState } from 'react';
 import Icon from './Icon.jsx';
-import { computeTotals, formatMoney, round2, todayLocal } from '../money.js';
+import { computeTotals, formatMoney, todayLocal } from '../money.js';
 
 const PAYMENT_METHODS = ['Cash', 'Bank Transfer', 'POS', 'Card', 'Cheque', 'Other'];
-const emptyItem = () => ({ description: '', quantity: '1', unitPrice: '' });
+// amounts inside the table drop the currency code (it is in the column heading) so phones have room
+const plain = (n) => Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const emptyDraft = () => ({ description: '', quantity: '1', unitPrice: '' });
 
+// Write the customer and payment details, add items one at a time into a table, then submit.
 export default function ReceiptForm({ currency, heading, onSubmit, busy, error, submitLabel }) {
   const [form, setForm] = useState({
     customerName: '',
@@ -12,24 +15,70 @@ export default function ReceiptForm({ currency, heading, onSubmit, busy, error, 
     customerPhone: '',
     paymentMethod: 'Cash',
     discount: '',
-    taxRate: '',
     notes: '',
     date: todayLocal(),
   });
-  const [items, setItems] = useState([emptyItem()]);
+  const [items, setItems] = useState([]);
+  const [draft, setDraft] = useState(emptyDraft());
+  const [editing, setEditing] = useState(null); // index of the row being edited
+  const [itemError, setItemError] = useState('');
 
   const set = (key) => (e) => setForm((prev) => ({ ...prev, [key]: e.target.value }));
-  const setItem = (index, key) => (e) =>
-    setItems((prev) => prev.map((it, i) => (i === index ? { ...it, [key]: e.target.value } : it)));
+  const setField = (key) => (e) => setDraft((prev) => ({ ...prev, [key]: e.target.value }));
 
   const totals = useMemo(
-    () => computeTotals(items, { discount: Number(form.discount) || 0, taxRate: Number(form.taxRate) || 0 }),
-    [items, form.discount, form.taxRate],
+    () => computeTotals(items, { discount: Number(form.discount) || 0, taxRate: 0 }),
+    [items, form.discount],
   );
+
+  // Returns the new list, or null (and shows why) when the draft row is not valid yet.
+  function commitDraft() {
+    const description = draft.description.trim();
+    const quantity = Number(draft.quantity);
+    const unitPrice = Number(draft.unitPrice);
+    if (!description) return setItemError('Enter the item or service.'), null;
+    if (!(quantity > 0)) return setItemError('Quantity must be more than 0.'), null;
+    if (draft.unitPrice === '' || !(unitPrice >= 0)) return setItemError('Enter the price.'), null;
+    setItemError('');
+    const row = { description, quantity: draft.quantity, unitPrice: draft.unitPrice };
+    const next = editing === null ? [...items, row] : items.map((it, i) => (i === editing ? row : it));
+    setItems(next);
+    setDraft(emptyDraft());
+    setEditing(null);
+    return next;
+  }
+
+  function onDraftKey(e) {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      commitDraft();
+    }
+  }
+
+  function editRow(i) {
+    setDraft(items[i]);
+    setEditing(i);
+    setItemError('');
+  }
+
+  function removeRow(i) {
+    setItems((prev) => prev.filter((_, idx) => idx !== i));
+    if (editing === i) {
+      setEditing(null);
+      setDraft(emptyDraft());
+    }
+  }
 
   function submit(e) {
     e.preventDefault();
-    onSubmit({ ...form, items });
+    let list = items;
+    // an item typed but not added yet should not be lost
+    if (draft.description.trim() || draft.unitPrice !== '') {
+      list = commitDraft();
+      if (!list) return;
+    }
+    if (list.length === 0) return setItemError('Add at least one item.');
+    onSubmit({ ...form, items: list });
   }
 
   return (
@@ -56,60 +105,86 @@ export default function ReceiptForm({ currency, heading, onSubmit, busy, error, 
 
       <fieldset>
         <legend>Items sold</legend>
-        <div className="items">
-          {items.map((item, i) => (
-            <div className="item-row" key={i}>
-              <input
-                placeholder="Item or service"
-                value={item.description}
-                onChange={setItem(i, 'description')}
-                required
-                maxLength={200}
-                className="item-desc"
-              />
-              <input
-                type="number"
-                min="0.01"
-                step="any"
-                placeholder="Qty"
-                value={item.quantity}
-                onChange={setItem(i, 'quantity')}
-                required
-                className="item-qty"
-              />
-              <input
-                type="number"
-                min="0"
-                step="any"
-                placeholder="Price"
-                value={item.unitPrice}
-                onChange={setItem(i, 'unitPrice')}
-                required
-                className="item-price"
-              />
-              <span className="item-total">
-                {formatMoney(round2((Number(item.quantity) || 0) * (Number(item.unitPrice) || 0)), currency)}
-              </span>
-              <button
-                type="button"
-                className="link-btn danger"
-                disabled={items.length === 1}
-                onClick={() => setItems((prev) => prev.filter((_, idx) => idx !== i))}
-                aria-label={`Remove item ${i + 1}`}
-              >
-                <Icon name="close" />
-              </button>
-            </div>
-          ))}
+        <div className="item-entry">
+          <label className="item-desc">
+            Item or service
+            <input value={draft.description} onChange={setField('description')} onKeyDown={onDraftKey} maxLength={200} />
+          </label>
+          <label className="item-qty">
+            Qty
+            <input
+              type="number"
+              inputMode="decimal"
+              min="0.01"
+              step="any"
+              value={draft.quantity}
+              onChange={setField('quantity')}
+              onKeyDown={onDraftKey}
+            />
+          </label>
+          <label className="item-price">
+            Price ({currency})
+            <input
+              type="number"
+              inputMode="decimal"
+              min="0"
+              step="any"
+              value={draft.unitPrice}
+              onChange={setField('unitPrice')}
+              onKeyDown={onDraftKey}
+            />
+          </label>
+          <button type="button" className="btn btn-secondary item-add" onClick={commitDraft} disabled={items.length >= 50 && editing === null}>
+            <Icon name={editing === null ? 'plus' : 'check'} /> {editing === null ? 'Add item' : 'Update item'}
+          </button>
         </div>
-        <button
-          type="button"
-          className="btn btn-secondary"
-          disabled={items.length >= 50}
-          onClick={() => setItems((prev) => [...prev, emptyItem()])}
-        >
-          <Icon name="plus" /> Add item
-        </button>
+        {itemError && (
+          <p className="error" role="alert">
+            {itemError}
+          </p>
+        )}
+
+        <div className="table-wrap">
+          <table className="items-table">
+            <caption className="sr-only">Items added to this receipt</caption>
+            <thead>
+              <tr>
+                <th scope="col">S/N</th>
+                <th scope="col">Description</th>
+                <th scope="col" className="num">Qty</th>
+                <th scope="col" className="num">Price ({currency})</th>
+                <th scope="col">
+                  <span className="sr-only">Actions</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.length === 0 && (
+                <tr>
+                  <td colSpan={5} className="empty-row">
+                    No items yet. Fill in the item above and tap Add item.
+                  </td>
+                </tr>
+              )}
+              {items.map((it, i) => (
+                <tr key={i} className={editing === i ? 'is-editing' : ''}>
+                  <td>{i + 1}</td>
+                  <td>{it.description}</td>
+                  <td className="num">{it.quantity}</td>
+                  <td className="num">{plain(it.unitPrice)}</td>
+                  <td className="row-actions">
+                    <button type="button" className="icon-btn" aria-label={`Edit item ${i + 1}`} title="Edit" onClick={() => editRow(i)}>
+                      <Icon name="edit" />
+                    </button>
+                    <button type="button" className="icon-btn" aria-label={`Remove item ${i + 1}`} title="Remove" onClick={() => removeRow(i)}>
+                      <Icon name="close" />
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </fieldset>
 
       <fieldset>
@@ -127,13 +202,9 @@ export default function ReceiptForm({ currency, heading, onSubmit, busy, error, 
             Date
             <input type="date" value={form.date} onChange={set('date')} required />
           </label>
-          <label>
+          <label className="span-2">
             Discount ({currency})
             <input type="number" min="0" step="any" value={form.discount} onChange={set('discount')} />
-          </label>
-          <label>
-            Tax / VAT (%)
-            <input type="number" min="0" max="100" step="any" value={form.taxRate} onChange={set('taxRate')} />
           </label>
           <label className="span-2">
             Notes (optional)
@@ -151,12 +222,6 @@ export default function ReceiptForm({ currency, heading, onSubmit, busy, error, 
           <div>
             <span>Discount</span>
             <span>-{formatMoney(totals.discount, currency)}</span>
-          </div>
-        )}
-        {Number(form.taxRate) > 0 && (
-          <div>
-            <span>Tax ({form.taxRate}%)</span>
-            <span>{formatMoney(totals.tax, currency)}</span>
           </div>
         )}
         <div className="grand">

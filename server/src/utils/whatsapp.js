@@ -46,7 +46,12 @@ export function normalizePhone(raw, country = 'Nigeria') {
 
 export function buildShareMessage({ business, receipt, url }) {
   const total = formatMoney(receipt.total, receipt.currency);
-  return `Hello ${receipt.customerName},\n\nThank you for your purchase from ${business.businessName}. Here is your receipt ${receipt.receiptNumber} for ${total}:\n${url}`;
+  return `Hello ${receipt.customerName},\n\nThank you for your purchase from ${business.businessName}. Your receipt ${receipt.receiptNumber} (${total}) is ready:\n${url}`;
+}
+
+export function buildSignMessage({ business, receipt, url }) {
+  const total = formatMoney(receipt.total, receipt.currency);
+  return `Hello ${receipt.customerName},\n\nThank you for your purchase from ${business.businessName}. Please confirm you received receipt ${receipt.receiptNumber} (${total}) by signing here:\n${url}`;
 }
 
 export function buildWhatsAppUrl(phone, message) {

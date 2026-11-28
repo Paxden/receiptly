@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import Icon from '../components/Icon.jsx';
+import SignaturePad from '../components/SignaturePad.jsx';
 import api, { errorMessage } from '../api.js';
 import { formatDate, formatMoney } from '../money.js';
 
@@ -12,6 +13,8 @@ export default function ReceiptView() {
   const [share, setShare] = useState(null);
   const [copied, setCopied] = useState(false);
   const [emailing, setEmailing] = useState(false);
+  const [signing, setSigning] = useState(false);
+  const [signBusy, setSignBusy] = useState(false);
   const [flash, setFlash] = useState(state?.flash || '');
   const [error, setError] = useState('');
 
@@ -46,6 +49,39 @@ export default function ReceiptView() {
       setReceipt((prev) => ({ ...prev, sharedAt: data.receipt.sharedAt }));
     } catch {
       /* the share itself already happened; the badge is a nicety */
+    }
+  }
+
+  async function saveSignature(signature) {
+    setSignBusy(true);
+    setError('');
+    try {
+      const { data } = await api.post(`/receipts/${id}/signature`, { signature });
+      setReceipt(data.receipt);
+      setSigning(false);
+      setFlash('Signature added to the receipt.');
+      await loadPdf();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setSignBusy(false);
+    }
+  }
+
+  // The customer may have signed from their own phone since this page loaded.
+  async function checkSignature() {
+    setError('');
+    try {
+      const { data } = await api.get(`/receipts/${id}`);
+      setReceipt(data.receipt);
+      if (data.receipt.signedAt) {
+        setFlash('The customer has signed.');
+        await loadPdf();
+      } else {
+        setFlash('Not signed yet.');
+      }
+    } catch (err) {
+      setError(errorMessage(err));
     }
   }
 
@@ -154,7 +190,7 @@ export default function ReceiptView() {
             </a>
             {canShareFiles && (
               <button type="button" className="btn btn-secondary" onClick={sharePdfFile} disabled={!share}>
-                <Icon name="download" /> Share PDF file
+                <Icon name="download" /> Send PDF file
               </button>
             )}
             {share?.emailEnabled && receipt.customerEmail && (
@@ -170,10 +206,53 @@ export default function ReceiptView() {
             {share && !share.hasPhone
               ? 'No valid phone number on this receipt, so WhatsApp will ask you to pick the contact. '
               : ''}
-            WhatsApp opens with a message and a private link to the PDF receipt.
+            {canShareFiles
+              ? 'Share on WhatsApp sends a message with a link to the PDF. To attach the real PDF file, tap Send PDF file and pick WhatsApp. '
+              : 'WhatsApp cannot attach a file from a link, so this sends a link to the PDF. To send the file itself, download the PDF and attach it in the chat. '}
             {receipt.sharedAt && ` Last shared ${new Date(receipt.sharedAt).toLocaleString()}.`}
             {receipt.emailedAt && ` Last emailed to ${receipt.emailedTo} on ${new Date(receipt.emailedAt).toLocaleString()}.`}
           </p>
+        </section>
+      )}
+
+      {receipt.status !== 'void' && (
+        <section className="card share-card" aria-labelledby="sig-title">
+          <h2 id="sig-title">Customer signature</h2>
+          {receipt.signedAt ? (
+            <p className="signed-line">
+              <Icon name="check" /> Signed {receipt.signedVia === 'link' ? 'by the customer on their phone' : 'on this device'} on{' '}
+              {new Date(receipt.signedAt).toLocaleString()}. It prints on the PDF.
+            </p>
+          ) : signing ? (
+            <>
+              <p className="hint">Hand the phone to {receipt.customerName} to sign.</p>
+              <SignaturePad onSave={saveSignature} onCancel={() => setSigning(false)} busy={signBusy} />
+            </>
+          ) : (
+            <>
+              <div className="actions">
+                <a
+                  className="btn btn-whatsapp"
+                  href={share?.sign?.whatsappUrl || undefined}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-disabled={!share?.sign}
+                >
+                  <Icon name="share" /> Ask customer to sign
+                </a>
+                <button type="button" className="btn btn-secondary" onClick={() => setSigning(true)}>
+                  <Icon name="edit" /> Sign on this device
+                </button>
+                <button type="button" className="btn btn-secondary" onClick={checkSignature}>
+                  Check if signed
+                </button>
+              </div>
+              <p className="hint">
+                Ask customer to sign sends a link on WhatsApp where they draw their signature. Once they have signed, it
+                is added to the receipt and you can send the finished PDF. A receipt can be signed once.
+              </p>
+            </>
+          )}
         </section>
       )}
 

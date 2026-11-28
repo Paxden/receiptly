@@ -9,13 +9,17 @@ import { parseReceiptInput } from '../utils/receiptInput.js';
 import { EMAIL_RE, clean } from '../utils/businessInput.js';
 import { buildReceiptPdf } from '../utils/pdf.js';
 import { isMailConfigured, sendReceiptEmail } from '../utils/mailer.js';
-import { buildShareMessage, buildWhatsAppUrl, normalizePhone, publicBaseUrl } from '../utils/whatsapp.js';
+import { buildShareMessage, buildSignMessage, buildWhatsAppUrl, normalizePhone, publicBaseUrl } from '../utils/whatsapp.js';
+import { parseSignature } from '../utils/signature.js';
+import { appBaseUrl } from '../utils/resetToken.js';
 
 const router = Router();
 router.use(requireAuth);
 
-async function findOwned(req) {
-  const receipt = await Receipt.findOne({ _id: req.params.id, business: req.business._id });
+async function findOwned(req, { withSignature = false } = {}) {
+  const query = Receipt.findOne({ _id: req.params.id, business: req.business._id });
+  if (withSignature) query.select('+signatureData');
+  const receipt = await query;
   if (!receipt) throw new HttpError(404, 'Receipt not found');
   return receipt;
 }
@@ -89,7 +93,7 @@ router.get('/:id', async (req, res) => {
 });
 
 router.get('/:id/pdf', async (req, res) => {
-  const receipt = await findOwned(req);
+  const receipt = await findOwned(req, { withSignature: true });
   const business = await Business.findById(req.business._id).select('+logoData');
   const pdf = await buildReceiptPdf({ business, receipt });
 
@@ -101,22 +105,44 @@ router.get('/:id/pdf', async (req, res) => {
   res.send(pdf);
 });
 
-// Link + ready-made WhatsApp message for sharing this receipt with the customer.
+// Links + ready-made WhatsApp messages: one to send the finished receipt, one to ask the customer to sign it.
 router.get('/:id/share', async (req, res) => {
   const receipt = await findOwned(req);
-  if (!receipt.shareToken) {
-    receipt.shareToken = randomBytes(24).toString('base64url');
-    await receipt.save();
-  }
-  const url = `${publicBaseUrl(req)}/api/public/receipts/${receipt.shareToken}/receipt.pdf`;
-  const message = buildShareMessage({ business: req.business, receipt, url });
+  if (!receipt.shareToken) receipt.shareToken = randomBytes(24).toString('base64url');
+  if (!receipt.signedAt && !receipt.signToken) receipt.signToken = randomBytes(24).toString('base64url');
+  if (receipt.isModified()) await receipt.save();
+
   const phone = normalizePhone(receipt.customerPhone, req.business.country);
+  const url = `${publicBaseUrl(req)}/r/${receipt.shareToken}`;
+  const message = buildShareMessage({ business: req.business, receipt, url });
+
+  let sign = null;
+  if (!receipt.signedAt && receipt.status !== 'void') {
+    const signUrl = `${appBaseUrl()}/sign/${receipt.signToken}`;
+    sign = { url: signUrl, whatsappUrl: buildWhatsAppUrl(phone, buildSignMessage({ business: req.business, receipt, url: signUrl })) };
+  }
   res.json({
     url,
     message,
-    whatsappUrl: buildWhatsAppUrl(phone, message), hasPhone: Boolean(phone),
+    whatsappUrl: buildWhatsAppUrl(phone, message),
+    hasPhone: Boolean(phone),
     emailEnabled: isMailConfigured(),
+    sign,
   });
+});
+
+// Signature drawn on the owner's own device (customer signs on the owner's phone). Once, then locked.
+router.post('/:id/signature', async (req, res) => {
+  const receipt = await findOwned(req);
+  if (receipt.status === 'void') throw new HttpError(400, 'A void receipt cannot be signed');
+  const png = parseSignature(req.body?.signature);
+
+  const result = await Receipt.updateOne(
+    { _id: receipt._id, signedAt: { $exists: false } },
+    { $set: { signatureData: png, signedAt: new Date(), signedVia: 'device' } },
+  );
+  if (!result.modifiedCount) throw new HttpError(409, 'This receipt has already been signed');
+  res.json({ receipt: await findOwned(req) });
 });
 
 // The owner tapped share: remember when, so the receipts list can show "Shared".

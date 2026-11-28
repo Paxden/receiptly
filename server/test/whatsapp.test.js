@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildShareMessage, buildWhatsAppUrl, normalizePhone } from '../src/utils/whatsapp.js';
+import { buildShareMessage, buildSignMessage, buildWhatsAppUrl, normalizePhone } from '../src/utils/whatsapp.js';
 
 test('normalizePhone: Nigerian formats become international digits', () => {
   assert.equal(normalizePhone('0803 000 0000', 'Nigeria'), '2348030000000');
@@ -33,8 +33,16 @@ test('buildShareMessage and buildWhatsAppUrl', () => {
   });
   assert.match(msg, /^Hello Ada,/);
   assert.match(msg, /Amaka Fabrics/);
-  assert.match(msg, /AMK-00001 for NGN 77,938\.04/);
+  assert.match(msg, /receipt AMK-00001 \(NGN 77,938\.04\) is ready:/);
   assert.match(msg, /https:\/\/api\.example\.com\/api\/public\/receipts\/abc\/receipt\.pdf$/);
+
+  const ask = buildSignMessage({
+    business: { businessName: 'Amaka Fabrics' },
+    receipt: { customerName: 'Ada', receiptNumber: 'AMK-00001', total: 500, currency: 'NGN' },
+    url: 'https://app.example.com/sign/tok',
+  });
+  assert.match(ask, /Please confirm you received receipt AMK-00001 \(NGN 500\.00\) by signing here:/);
+  assert.match(ask, /https:\/\/app\.example\.com\/sign\/tok$/);
 
   const withPhone = buildWhatsAppUrl('2348030000000', msg);
   assert.ok(withPhone.startsWith('https://wa.me/2348030000000?text='));

@@ -569,6 +569,107 @@ textarea:focus-visible {
 .share-card .hint {
   margin: 12px 0 0;
 }
+.item-entry {
+  display: grid;
+  grid-template-columns: 1fr 90px 150px auto;
+  gap: 12px;
+  align-items: end;
+}
+.item-entry label {
+  margin: 0;
+}
+.item-add {
+  height: 44px;
+}
+.items-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 14px;
+  font-size: 0.9375rem;
+}
+.items-table th,
+.items-table td {
+  padding: 10px 10px;
+  text-align: left;
+  border-bottom: 1px solid var(--hairline);
+  vertical-align: top;
+}
+.items-table th {
+  background: var(--cream);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--navy-muted);
+}
+.items-table .num {
+  text-align: right;
+  white-space: nowrap;
+}
+.items-table td:first-child,
+.items-table th:first-child {
+  width: 52px;
+  white-space: nowrap;
+}
+.items-table td:nth-child(2) {
+  overflow-wrap: anywhere;
+}
+.items-table .empty-row {
+  text-align: center;
+  color: var(--navy-muted);
+  padding: 22px 10px;
+}
+.items-table .is-editing {
+  background: var(--cream);
+}
+.items-table .row-actions {
+  white-space: nowrap;
+  text-align: right;
+  width: 1%;
+}
+.sign-total {
+  text-align: right;
+  margin: 12px 0 20px;
+  font-size: 1.05rem;
+}
+.sign-title {
+  margin: 8px 0 4px;
+  font-size: 1.1rem;
+}
+.narrow-page {
+  max-width: 640px;
+}
+.signed-line {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 0;
+}
+.signed-line .icon {
+  margin-top: 3px;
+  color: var(--navy);
+}
+.sig-wrap {
+  position: relative;
+  margin: 10px 0 14px;
+  border: 1.5px dashed var(--navy-muted);
+  border-radius: var(--radius-sm);
+  background: #fff;
+}
+.sig-canvas {
+  display: block;
+  touch-action: none;
+  cursor: crosshair;
+  border-radius: var(--radius-sm);
+}
+.sig-hint {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--navy-muted);
+  opacity: 0.55;
+  pointer-events: none;
+  font-size: 1.1rem;
+}
 .menu-btn {
   display: none;
   place-items: center;
@@ -923,6 +1024,28 @@ input[aria-invalid='true'] {
   }
 }
 @media (max-width: 640px) {
+  .item-entry {
+    grid-template-columns: 1fr 1fr;
+  }
+  .item-entry .item-desc,
+  .item-entry .item-add {
+    grid-column: span 2;
+  }
+  .items-table {
+    font-size: 0.875rem;
+  }
+  .items-table th,
+  .items-table td {
+    padding: 9px 5px;
+  }
+  .items-table td:first-child,
+  .items-table th:first-child {
+    width: 34px;
+  }
+  .items-table .icon-btn {
+    width: 34px;
+    height: 34px;
+  }
   /* phones: the nav folds into a menu */
   .menu-btn {
     display: inline-grid;
