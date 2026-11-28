@@ -49,7 +49,12 @@ export default function Login() {
           />
         </label>
         <label>
-          Password
+          <span className="label-row">
+            Password
+            <Link to="/forgot-password" className="small-link">
+              Forgot password?
+            </Link>
+          </span>
           <input
             type="password"
             value={password}
@@ -66,6 +71,10 @@ export default function Login() {
         <button className="btn btn-block" disabled={busy}>
           {busy ? 'Signing in…' : 'Sign in'}
         </button>
+        <p className="or">or</p>
+        <Link to="/guest" className="btn btn-secondary btn-block">
+          Continue as guest
+        </Link>
       </form>
     </AuthLayout>
   );

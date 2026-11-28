@@ -9,6 +9,7 @@ import authRoutes from './routes/auth.js';
 import businessRoutes from './routes/business.js';
 import receiptRoutes from './routes/receipts.js';
 import publicRoutes from './routes/public.js';
+import guestRoutes from './routes/guest.js';
 import { notFound, errorHandler } from './middleware/errors.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -61,8 +62,26 @@ export function createApp() {
     message: { message: 'Too many requests, please try again shortly' },
   });
 
+  const guestLimiter = rateLimit({
+    windowMs: 60 * 60 * 1000,
+    limit: 30,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { message: 'Guest limit reached for now. Create a free account to keep going, or try again in an hour.' },
+  });
+  // password reset emails cost real sending quota, so keep that route on a tight leash
+  const forgotLimiter = rateLimit({
+    windowMs: 60 * 60 * 1000,
+    limit: 8,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { message: 'Too many reset requests. Please try again in an hour.' },
+  });
+
   app.get('/api/health', (_req, res) => res.json({ ok: true }));
   app.use('/api/public', publicLimiter, publicRoutes);
+  app.use('/api/guest', guestLimiter, guestRoutes);
+  app.use('/api/auth/forgot', forgotLimiter);
   app.use('/api/auth', authLimiter, authRoutes);
   app.use('/api/business', businessRoutes);
   app.use('/api/receipts', receiptRoutes);

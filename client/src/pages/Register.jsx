@@ -32,6 +32,8 @@ export default function Register() {
       footer={
         <>
           Already registered? <Link to="/login">Sign in</Link>
+          <br />
+          Just trying it out? <Link to="/guest">Continue as guest</Link>
         </>
       }
     >

@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import Icon from './components/Icon.jsx';
 import { Navigate, NavLink, Outlet, Route, Routes } from 'react-router-dom';
 import { useAuth } from './auth.jsx';
@@ -7,15 +8,19 @@ import Dashboard from './pages/Dashboard.jsx';
 import NewReceipt from './pages/NewReceipt.jsx';
 import ReceiptView from './pages/ReceiptView.jsx';
 import Settings from './pages/Settings.jsx';
+import ForgotPassword from './pages/ForgotPassword.jsx';
+import ResetPassword from './pages/ResetPassword.jsx';
+import Guest from './pages/Guest.jsx';
 
 function Shell() {
   const { business, logout } = useAuth();
+  const [open, setOpen] = useState(false);
   return (
     <>
       <a className="skip-link" href="#main">
         Skip to content
       </a>
-      <header className="topbar">
+      <header className="topbar" onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}>
         <div className="topbar-inner">
           <div className="brand">
             {business.logoDataUrl ? (
@@ -25,7 +30,22 @@ function Shell() {
             )}
             <span className="brand-name">{business.businessName}</span>
           </div>
-          <nav className="nav" aria-label="Main">
+          <button
+            type="button"
+            className="menu-btn"
+            aria-expanded={open}
+            aria-controls="main-nav"
+            aria-label={open ? 'Close menu' : 'Open menu'}
+            onClick={() => setOpen((o) => !o)}
+          >
+            <Icon name={open ? 'close' : 'menu'} size={24} />
+          </button>
+          <nav
+            id="main-nav"
+            className={`nav${open ? ' open' : ''}`}
+            aria-label="Main"
+            onClick={(e) => e.target.closest('a, button') && setOpen(false)}
+          >
             <NavLink to="/" end>
               <Icon name="receipt" /> Receipts
             </NavLink>
@@ -66,6 +86,9 @@ export default function App() {
     <Routes>
       <Route path="/login" element={<GuestOnly><Login /></GuestOnly>} />
       <Route path="/register" element={<GuestOnly><Register /></GuestOnly>} />
+      <Route path="/forgot-password" element={<GuestOnly><ForgotPassword /></GuestOnly>} />
+      <Route path="/reset-password" element={<ResetPassword />} />
+      <Route path="/guest" element={<GuestOnly><Guest /></GuestOnly>} />
       <Route element={<Protected />}>
         <Route path="/" element={<Dashboard />} />
         <Route path="/receipts/new" element={<NewReceipt />} />

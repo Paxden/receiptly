@@ -569,6 +569,80 @@ textarea:focus-visible {
 .share-card .hint {
   margin: 12px 0 0;
 }
+.menu-btn {
+  display: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-sm);
+  border: 1.5px solid rgba(240, 232, 216, 0.35);
+  background: transparent;
+  color: var(--cream);
+  cursor: pointer;
+}
+.menu-btn:hover {
+  background: rgba(240, 232, 216, 0.1);
+}
+.label-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+.small-link {
+  font-weight: 500;
+  font-size: 0.875rem;
+}
+.or {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 4px 0;
+  color: var(--navy-muted);
+  font-size: 0.875rem;
+}
+.or::before,
+.or::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--hairline);
+}
+.hint-bad {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--red-deep);
+}
+input[aria-invalid='true'] {
+  border-color: var(--red-deep);
+}
+.notice {
+  margin: 0 0 20px;
+  padding: 12px 16px;
+  border: 1px solid var(--hairline);
+  border-left: 4px solid var(--red);
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+  font-size: 0.9375rem;
+}
+.guest-who {
+  margin: 0 0 16px;
+}
+.upsell {
+  margin-bottom: 16px;
+}
+.upsell h2 {
+  margin: 0 0 6px;
+  font-size: 1.1rem;
+}
+.upsell p {
+  margin: 0 0 14px;
+}
+.success .btn {
+  margin-top: 4px;
+}
 .icon {
   flex: none;
   vertical-align: -0.2em;
@@ -849,6 +923,38 @@ textarea:focus-visible {
   }
 }
 @media (max-width: 640px) {
+  /* phones: the nav folds into a menu */
+  .menu-btn {
+    display: inline-grid;
+  }
+  .topbar-inner {
+    flex-wrap: wrap;
+  }
+  .topbar .nav:not(.nav-always) {
+    display: none;
+    width: 100%;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    padding-bottom: 8px;
+  }
+  .topbar .nav.open {
+    display: flex;
+  }
+  .topbar .nav:not(.nav-always) a,
+  .topbar .nav:not(.nav-always) .link-btn {
+    padding: 14px 4px;
+    border-bottom: 0;
+    border-top: 1px solid rgba(240, 232, 216, 0.18);
+    min-height: 48px;
+    width: 100%;
+    text-align: left;
+  }
+  .topbar .nav:not(.nav-always) a.active {
+    color: var(--cream);
+    box-shadow: inset 3px 0 0 var(--red);
+    padding-left: 12px;
+  }
   .grid {
     grid-template-columns: 1fr;
   }

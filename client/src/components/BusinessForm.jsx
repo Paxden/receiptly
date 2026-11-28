@@ -4,7 +4,8 @@ const CURRENCIES = ['NGN', 'USD', 'GBP', 'EUR', 'GHS', 'KES', 'ZAR'];
 const MAX_LOGO = 1024 * 1024;
 
 /**
- * Shared by Register (mode="register") and Settings (mode="settings").
+ * Shared by Register (mode="register"), Settings (mode="settings") and Guest (mode="guest": no password,
+ * email optional).
  * Calls onSubmit(FormData) with all fields plus the logo file when chosen.
  */
 export default function BusinessForm({ mode, initial = {}, onSubmit, busy, error, submitLabel }) {
@@ -13,6 +14,7 @@ export default function BusinessForm({ mode, initial = {}, onSubmit, busy, error
     ownerName: initial.ownerName || '',
     email: initial.email || '',
     password: '',
+    confirm: '',
     phone: initial.phone || '',
     address: initial.address || '',
     city: initial.city || '',
@@ -27,6 +29,7 @@ export default function BusinessForm({ mode, initial = {}, onSubmit, busy, error
   const [preview, setPreview] = useState(initial.logoDataUrl || null);
   const [removeLogo, setRemoveLogo] = useState(false);
   const [logoError, setLogoError] = useState('');
+  const [localError, setLocalError] = useState('');
 
   const set = (key) => (e) => setF((prev) => ({ ...prev, [key]: e.target.value }));
 
@@ -53,9 +56,19 @@ export default function BusinessForm({ mode, initial = {}, onSubmit, busy, error
 
   function submit(e) {
     e.preventDefault();
+    if (mode === 'register' && f.password !== f.confirm) {
+      setLocalError('Passwords do not match');
+      return;
+    }
+    setLocalError('');
     const fd = new FormData();
     for (const [key, value] of Object.entries(f)) {
       if (mode === 'settings' && (key === 'email' || key === 'password')) continue;
+      if (mode === 'guest' && key === 'password') continue;
+      if (key === 'confirm') {
+        if (mode === 'register') fd.append('confirmPassword', value);
+        continue;
+      }
       fd.append(key, value);
     }
     if (logoFile) fd.append('logo', logoFile);
@@ -169,12 +182,36 @@ export default function BusinessForm({ mode, initial = {}, onSubmit, busy, error
                 autoComplete="new-password"
               />
             </label>
+            <label>
+              Confirm password *
+              <input
+                type="password"
+                value={f.confirm}
+                onChange={set('confirm')}
+                required
+                minLength={8}
+                autoComplete="new-password"
+                aria-invalid={Boolean(f.confirm) && f.confirm !== f.password}
+              />
+              {f.confirm && f.confirm !== f.password && <span className="hint-bad">Passwords do not match yet</span>}
+            </label>
           </div>
         </fieldset>
       )}
 
+      {mode === 'guest' && (
+        <label>
+          Business email (optional, printed on the receipt)
+          <input type="email" value={f.email} onChange={set('email')} autoComplete="email" />
+        </label>
+      )}
+
       {mode === 'settings' && <p className="hint">Signed in as {initial.email}</p>}
-      {error && <p className="error" role="alert">{error}</p>}
+      {(localError || error) && (
+        <p className="error" role="alert">
+          {localError || error}
+        </p>
+      )}
       <button className="btn btn-block" disabled={busy}>
         {busy ? 'Please wait…' : submitLabel}
       </button>

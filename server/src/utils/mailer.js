@@ -48,7 +48,7 @@ function buildMessage({ business, receipt }) {
   };
 }
 
-async function sendViaBrevo({ to, business, msg, pdf }) {
+async function sendViaBrevo({ to, replyTo, msg, pdf }) {
   let res;
   try {
     res = await fetch(BREVO_URL, {
@@ -57,11 +57,11 @@ async function sendViaBrevo({ to, business, msg, pdf }) {
       body: JSON.stringify({
         sender: { email: fromAddress(), name: msg.name },
         to: [{ email: to }],
-        replyTo: { email: business.email },
+        ...(replyTo ? { replyTo: { email: replyTo } } : {}),
         subject: msg.subject,
         textContent: msg.text,
         htmlContent: msg.html,
-        attachment: [{ name: msg.filename, content: pdf.toString('base64') }],
+        ...(pdf ? { attachment: [{ name: msg.filename, content: pdf.toString('base64') }] } : {}),
       }),
       signal: AbortSignal.timeout(20000),
     });
@@ -106,18 +106,18 @@ async function gmailAccessToken() {
   return gmailToken.value;
 }
 
-async function sendViaGmail({ to, business, msg, pdf }) {
+async function sendViaGmail({ to, replyTo, msg, pdf }) {
   try {
     // nodemailer only builds the MIME message here; nothing is sent over SMTP
     const builder = nodemailer.createTransport({ streamTransport: true, buffer: true, newline: 'unix' });
     const { message } = await builder.sendMail({
       from: `"${msg.name.replace(/["\r\n]/g, '')}" <${process.env.GMAIL_USER}>`,
-      replyTo: business.email,
+      replyTo,
       to,
       subject: msg.subject,
       text: msg.text,
       html: msg.html,
-      attachments: [{ filename: msg.filename, content: pdf, contentType: 'application/pdf' }],
+      attachments: pdf ? [{ filename: msg.filename, content: pdf, contentType: 'application/pdf' }] : [],
     });
 
     const send = async (token) =>
@@ -145,7 +145,7 @@ async function sendViaGmail({ to, business, msg, pdf }) {
   }
 }
 
-async function sendViaSmtp({ to, business, msg, pdf }) {
+async function sendViaSmtp({ to, replyTo, msg, pdf }) {
   if (!transporter) {
     transporter = nodemailer.createTransport({
       host: process.env.SMTP_HOST,
@@ -159,12 +159,12 @@ async function sendViaSmtp({ to, business, msg, pdf }) {
   try {
     await transporter.sendMail({
       from: `"${msg.name.replace(/["\r\n]/g, '')}" <${fromAddress()}>`,
-      replyTo: business.email,
+      replyTo,
       to,
       subject: msg.subject,
       text: msg.text,
       html: msg.html,
-      attachments: [{ filename: msg.filename, content: pdf, contentType: 'application/pdf' }],
+      attachments: pdf ? [{ filename: msg.filename, content: pdf, contentType: 'application/pdf' }] : [],
     });
   } catch (err) {
     console.error('SMTP send failed:', err.message);
@@ -172,9 +172,27 @@ async function sendViaSmtp({ to, business, msg, pdf }) {
   }
 }
 
+async function sendEmail({ to, replyTo, msg, pdf }) {
+  if (gmailConfigured()) return sendViaGmail({ to, replyTo, msg, pdf });
+  if (brevoConfigured()) return sendViaBrevo({ to, replyTo, msg, pdf });
+  return sendViaSmtp({ to, replyTo, msg, pdf });
+}
+
 export async function sendReceiptEmail({ to, business, receipt, pdf }) {
-  const msg = buildMessage({ business, receipt });
-  if (gmailConfigured()) return sendViaGmail({ to, business, msg, pdf });
-  if (brevoConfigured()) return sendViaBrevo({ to, business, msg, pdf });
-  return sendViaSmtp({ to, business, msg, pdf });
+  return sendEmail({ to, replyTo: business.email, msg: buildMessage({ business, receipt }), pdf });
+}
+
+export async function sendPasswordResetEmail({ to, link }) {
+  const safe = escapeHtml(link);
+  return sendEmail({
+    to,
+    msg: {
+      name: 'Receiptly',
+      subject: 'Reset your Receiptly password',
+      text: `Someone asked to reset the password for this account.\n\nChoose a new password here (the link works once and expires in 1 hour):\n${link}\n\nIf this was not you, ignore this email and your password stays the same.`,
+      html: `<p>Someone asked to reset the password for this account.</p>
+<p><a href="${safe}">Choose a new password</a></p>
+<p>The link works once and expires in 1 hour. If this was not you, ignore this email and your password stays the same.</p>`,
+    },
+  });
 }

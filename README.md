@@ -30,6 +30,12 @@ npm run lint
 npm run dev                          # API on :5000, web app on http://localhost:5173
 ```
 
+## Guest mode and password reset
+
+- **Continue as guest** (on the sign-in and register pages): write a receipt with no account. Business details are remembered in the browser only, the server builds the PDF and keeps nothing, and the guest endpoint is rate limited (30 per hour per IP). Guests download the PDF and attach it in WhatsApp (phones can use Share PDF).
+- **Forgot password**: emails a single-use link that expires in 1 hour. Only a hash of the token is stored, and the reply is the same whether or not the email is registered. It needs email set up (see Gmail setup); without it the request is accepted but nothing is sent. The link points at `APP_URL`, or the first entry of `CLIENT_URL` if `APP_URL` is not set.
+- Registration asks for the password twice.
+
 ## WhatsApp sharing
 
 From the receipts list, tap the share icon on any row to share it on WhatsApp (or the mail icon to email it again), as many times as you like. You can also open a receipt and tap **Share on WhatsApp**. WhatsApp opens with the customer's number (taken from the receipt, converted using the business's country) and a ready message containing a private link to the PDF. On phones, **Share PDF file** attaches the actual PDF. The link is a long random token, needs no login, and is served from `/api/public/receipts/<token>/receipt.pdf`. If your API sits behind a custom domain, set `PUBLIC_API_URL` in `server/.env`.
@@ -86,6 +92,9 @@ client/src
 | GET | `/api/receipts/stats` | this month / all-time totals |
 | POST | `/api/receipts` | create |
 | GET | `/api/receipts/:id/pdf` | the PDF |
+| POST | `/api/auth/forgot` | `{ email }` sends a reset link |
+| POST | `/api/auth/reset` | `{ token, password, confirmPassword }` |
+| POST | `/api/guest/receipt` | multipart business + `receipt` JSON, returns a PDF, nothing stored |
 | GET | `/api/receipts/:id/share` | share link + WhatsApp URL |
 | POST | `/api/receipts/:id/shared` | record that it was shared |
 | GET | `/api/public/receipts/:token/receipt.pdf` | public PDF by token |

@@ -18,6 +18,9 @@ const businessSchema = new mongoose.Schema(
     receiptCounter: { type: Number, default: 0 },
     logoData: { type: Buffer, select: false },
     logoType: { type: String },
+    // password reset: only a hash of the emailed token is stored
+    resetTokenHash: { type: String, select: false },
+    resetExpires: { type: Date, select: false },
   },
   { timestamps: true },
 );
