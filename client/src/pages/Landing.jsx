@@ -4,6 +4,8 @@ import Icon from '../components/Icon.jsx';
 import Logo from '../components/Logo.jsx';
 import PoweredBy from '../components/PoweredBy.jsx';
 import ThemeThumb from '../components/ThemeThumb.jsx';
+import LottieIcon from '../components/LottieIcon.jsx';
+import Reveal from '../components/Reveal.jsx';
 import { DOC_TYPES, DOC_TYPE_KEYS, THEMES } from '../docTypes.js';
 
 // What the sample slip shows for each document type. Sample figures only.
@@ -33,6 +35,9 @@ function HeroSlip() {
           </button>
         ))}
       </div>
+      <div className="lp-printer">
+        <span className="lp-slot" aria-hidden="true" />
+        <div className="lp-feed" key={type}>
       <div className="lp-slip" role="tabpanel" aria-label={`Sample ${t.noun}`}>
         <div className="lp-slip-head">
           <span className="slip-logo" />
@@ -60,9 +65,9 @@ function HeroSlip() {
           <span>{t.totalLabel}</span>
           <span>{s.total}</span>
         </div>
-        <span className="stamp" key={type}>
-          {s.stamp}
-        </span>
+        <span className="stamp">{s.stamp}</span>
+      </div>
+        </div>
       </div>
       <p className="lp-demo-note" aria-live="polite">
         {t.blurb}
@@ -72,16 +77,16 @@ function HeroSlip() {
 }
 
 const STEPS = [
-  ['Add your business', 'Upload your logo, enter your details and pick how your documents look. You do this once.'],
-  ['Write the document', 'Choose receipt, invoice or quotation. Add each item to the table with its quantity and price.'],
-  ['Send the PDF', 'Share it on WhatsApp with the PDF attached, or email it. Send it again any time from your list.'],
+  ['business', 'Add your business', 'Upload your logo, enter your details and pick how your documents look. You do this once.'],
+  ['write', 'Write the document', 'Choose receipt, invoice or quotation. Add each item with its quantity, unit and price.'],
+  ['send', 'Send the PDF', 'Share it on WhatsApp with the PDF attached, or email it. Send it again any time from your list.'],
 ];
 
 const FEATURES = [
-  ['Your logo on everything', 'Every PDF carries your logo, address, phone number and registration number.'],
-  ['Customer signature', 'The customer signs on your phone or on their own, and the signature prints on the PDF.'],
-  ['Numbered for you', 'Receipts, invoices and quotations each count up on their own, with a prefix you choose.'],
-  ['No account needed to try', 'Write a document as a guest. Nothing is saved on our servers.'],
+  ['brand', 'Your logo on everything', 'Every PDF carries your logo, address, phone number and registration number.'],
+  ['sign', 'Customer signature', 'The customer signs on your phone or on their own, and the signature prints on the PDF.'],
+  ['number', 'Numbered for you', 'Receipts, invoices and quotations each count up on their own, with a prefix you choose.'],
+  ['guest', 'No account needed to try', 'Write a document as a guest. Nothing is saved on our servers.'],
 ];
 
 export default function Landing() {
@@ -128,13 +133,16 @@ export default function Landing() {
 
         <section className="lp-section" aria-labelledby="how">
           <div className="lp-wrap">
-            <h2 id="how">From blank page to sent in three steps</h2>
+            <Reveal as="h2" id="how">
+              From blank page to sent in three steps
+            </Reveal>
             <ol className="lp-steps">
-              {STEPS.map(([title, text]) => (
-                <li key={title}>
+              {STEPS.map(([icon, title, text], i) => (
+                <Reveal as="li" key={title} delay={i * 180} className="rv-rule">
+                  <LottieIcon name={icon} size={92} />
                   <h3>{title}</h3>
                   <p>{text}</p>
-                </li>
+                </Reveal>
               ))}
             </ol>
           </div>
@@ -142,15 +150,19 @@ export default function Landing() {
 
         <section className="lp-section lp-section-paper" aria-labelledby="styles">
           <div className="lp-wrap">
-            <h2 id="styles">Pick the style that suits you</h2>
-            <p className="lp-section-lede">Three PDF styles to start. Change it in Settings and every document follows.</p>
+            <Reveal as="h2" id="styles">
+              Pick the style that suits you
+            </Reveal>
+            <Reveal as="p" className="lp-section-lede" delay={80}>
+              Three PDF styles to start. Change it in Settings and every document follows.
+            </Reveal>
             <ul className="lp-styles">
-              {THEMES.map((t) => (
-                <li key={t.key}>
+              {THEMES.map((t, i) => (
+                <Reveal as="li" key={t.key} delay={i * 140} className="rv-deal">
                   <ThemeThumb theme={t.key} />
                   <strong>{t.name}</strong>
                   <span>{t.blurb}</span>
-                </li>
+                </Reveal>
               ))}
             </ul>
           </div>
@@ -158,20 +170,25 @@ export default function Landing() {
 
         <section className="lp-section" aria-labelledby="more">
           <div className="lp-wrap">
-            <h2 id="more">Built for the way you sell</h2>
+            <Reveal as="h2" id="more">
+              Built for the way you sell
+            </Reveal>
             <dl className="lp-features">
-              {FEATURES.map(([title, text]) => (
-                <div key={title}>
-                  <dt>{title}</dt>
-                  <dd>{text}</dd>
-                </div>
+              {FEATURES.map(([icon, title, text], i) => (
+                <Reveal key={title} delay={(i % 2) * 150} className="rv-rule rv-thin lp-feature">
+                  <LottieIcon name={icon} size={76} />
+                  <div>
+                    <dt>{title}</dt>
+                    <dd>{text}</dd>
+                  </div>
+                </Reveal>
               ))}
             </dl>
           </div>
         </section>
 
         <section className="lp-cta" aria-labelledby="cta">
-          <div className="lp-wrap lp-cta-inner">
+          <Reveal className="lp-wrap lp-cta-inner">
             <h2 id="cta">Write your first document today.</h2>
             <div className="lp-actions">
               <Link to="/register" className="btn">
@@ -181,7 +198,7 @@ export default function Landing() {
                 Try it as a guest
               </Link>
             </div>
-          </div>
+          </Reveal>
         </section>
       </main>
 

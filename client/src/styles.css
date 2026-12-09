@@ -2,6 +2,11 @@
    60% cream (surfaces) / 30% navy (text, bars, panels) / 10% red (stamp, accents, calls to action) */
 
 :root {
+  /* motion: one curve and three speeds, used by every transition and entrance */
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --dur-fast: 0.2s;
+  --dur-base: 0.5s;
+  --dur-slow: 0.9s;
   --cream: #f0e8d8;
   --paper: #f8f3e8;
   --navy: #1b3350;
@@ -1587,9 +1592,8 @@ input[aria-invalid='true'] {
   gap: 0 48px;
   margin: 32px 0 0;
 }
-.lp-features div {
-  padding: 20px 0;
-  border-top: 1px solid var(--hairline);
+.lp-features > .lp-feature {
+  padding-bottom: 22px;
 }
 .lp-features dt {
   font-family: var(--font-head);
@@ -1801,4 +1805,141 @@ input[aria-invalid='true'] {
 .table-wrap.is-loading {
   opacity: 0.55;
   transition: opacity 0.15s;
+}
+
+/* ---------- landing motion ---------- */
+/* the sample document prints out of a slot; switching type prints a new one */
+.lp-printer {
+  position: relative;
+  padding-top: 10px;
+  clip-path: inset(0 -60px -90px -60px);
+}
+.lp-slot {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  left: -8px;
+  right: -8px;
+  height: 18px;
+  border-radius: 9px;
+  background: var(--navy);
+  box-shadow: 0 5px 0 rgba(27, 51, 80, 0.22);
+}
+.lp-feed {
+  padding-top: 8px;
+  animation: print var(--dur-slow) var(--ease-out) both;
+}
+@keyframes print {
+  from {
+    transform: translateY(-104%);
+  }
+}
+.lp-slip .stamp {
+  animation-delay: 0.85s;
+}
+
+/* scroll reveals: each kind of content enters in its own way */
+.rv {
+  opacity: 0;
+  transform: translateY(12px);
+  transition:
+    opacity var(--dur-base) var(--ease-out) var(--d, 0ms),
+    transform var(--dur-base) var(--ease-out) var(--d, 0ms);
+}
+.rv.in {
+  opacity: 1;
+  transform: none;
+}
+/* steps and feature rows: the rule draws across, then the content fades in */
+.rv-rule {
+  opacity: 1;
+  transform: none;
+  border-top: 0;
+  padding-top: 18px;
+  background: linear-gradient(var(--navy), var(--navy)) no-repeat top left / 0% 2px;
+  transition: background-size var(--dur-slow) var(--ease-out) var(--d, 0ms);
+}
+.rv-rule.rv-thin {
+  background-image: linear-gradient(var(--hairline), var(--hairline));
+  background-size: 0% 1px;
+}
+.rv-rule.in {
+  background-size: 100% 2px;
+}
+.rv-rule.rv-thin.in {
+  background-size: 100% 1px;
+}
+.rv-rule > * {
+  opacity: 0;
+  transition: opacity var(--dur-base) ease calc(var(--d, 0ms) + 0.3s);
+}
+.rv-rule.in > * {
+  opacity: 1;
+}
+/* style samples: dealt onto the table like cards */
+.rv-deal {
+  opacity: 0;
+  transform: translateY(28px) rotate(var(--tilt, -5deg));
+  transition:
+    opacity var(--dur-base) ease var(--d, 0ms),
+    transform var(--dur-slow) cubic-bezier(0.2, 0.9, 0.3, 1.15) var(--d, 0ms);
+}
+.rv-deal:nth-child(even) {
+  --tilt: 4deg;
+}
+.rv-deal.in {
+  opacity: 1;
+  transform: none;
+}
+
+.lottie {
+  display: block;
+  flex: none;
+}
+.lottie svg {
+  display: block;
+}
+.lp-steps li {
+  border-top: 0;
+  counter-increment: step;
+}
+.lp-steps li::before {
+  content: none;
+}
+.lp-steps h3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
+}
+.lp-steps h3::before {
+  content: counter(step);
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--red-deep);
+  color: var(--cream);
+  font-size: 0.95rem;
+  flex: none;
+}
+.lp-features {
+  gap: 0 48px;
+}
+.lp-feature {
+  display: flex;
+  gap: 18px;
+  align-items: center;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lp-feed,
+  .lp-slip .stamp,
+  .rv,
+  .rv-rule,
+  .rv-rule > *,
+  .rv-deal {
+    animation: none;
+    transition: none;
+  }
 }

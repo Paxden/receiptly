@@ -75,3 +75,23 @@ Palette split (by visual area, not by token count):
 2. Red stays near 10% of any screen. If a page has more than about three red things, remove one.
 3. Everything is on cream, paper or navy. No other backgrounds.
 4. Dark mode is not included in this version; the paper look is the product.
+
+## Motion
+
+One curve and three speeds, defined as CSS variables (`--ease-out`, `--dur-fast` 0.2s, `--dur-base` 0.5s, `--dur-slow` 0.9s).
+Motion shows what changed or draws attention once. It never loops and never decorates every element.
+
+- Landing hero: the sample document prints out of a slot, then the stamp lands. Switching type prints a new one.
+- Scroll reveals (`Reveal`): steps and feature rows draw their rule, then the content fades in. Style samples are dealt in
+  with a slight tilt. Headings fade. Each kind of content enters its own way.
+- Lottie icons (`LottieIcon`): built from `client/tools/make-lottie.py`, play once when scrolled into view and hold the last
+  frame. The player loads only then (about 47 KB gzipped). Replays on hover.
+- Toasts slide up 8px. Skeletons shimmer. Both are the only motion inside the signed-in app.
+- `prefers-reduced-motion`: reveals are skipped, Lottie shows its finished frame, the print-out and stamp do not animate.
+- Hand-made animation rules: red is for graphics only, never text. Shapes are navy, cream or paper, with one red accent.
+
+## Components added
+
+Toast (bottom right, bottom full-width on phones, errors in deep red, never stacked twice), Skeleton (page, table, stat),
+chips (filters and type switch), theme picker (radio cards with a drawn thumbnail), type cards (document chooser),
+credit line ("Powered by Quanby Nig Ltd", always muted and small).
