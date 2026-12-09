@@ -1,4 +1,5 @@
 import { formatMoney } from './money.js';
+import { docConfig } from './docTypes.js';
 
 // Calling codes for the countries the app offers plus a few neighbours. Used only to turn a
 // local number such as 0803 000 0000 into the international form WhatsApp links require.
@@ -44,20 +45,45 @@ export function normalizePhone(raw, country = 'Nigeria') {
   return digits.length >= 8 && digits.length <= 15 ? digits : null;
 }
 
-export function buildShareMessage({ business, receipt, url }) {
+const fmtDay = (d) =>
+  new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' });
+
+// The sentence that says what the document is. Receipts thank for a purchase; invoices and quotations do not.
+function intro({ business, receipt }) {
+  const cfg = docConfig(receipt);
   const total = formatMoney(receipt.total, receipt.currency);
-  return `Hello ${receipt.customerName},\n\nThank you for your purchase from ${business.businessName}. Your receipt ${receipt.receiptNumber} (${total}) is ready:\n${url}`;
+  const hello = `Hello ${receipt.customerName},\n\n`;
+  if (cfg.label === 'Invoice') {
+    const due = receipt.dueDate ? ` Payment is due on ${fmtDay(receipt.dueDate)}.` : '';
+    return { hello, text: `Here is invoice ${receipt.receiptNumber} (${total}) from ${business.businessName}.${due}` };
+  }
+  if (cfg.label === 'Quotation') {
+    const valid = receipt.dueDate ? ` It is valid until ${fmtDay(receipt.dueDate)}.` : '';
+    return { hello, text: `Here is our quotation ${receipt.receiptNumber} (${total}) from ${business.businessName}.${valid}` };
+  }
+  return { hello, text: `Thank you for your purchase from ${business.businessName}. Your receipt ${receipt.receiptNumber} (${total})` };
+}
+
+export function buildShareMessage({ business, receipt, url }) {
+  const { hello, text } = intro({ business, receipt });
+  const tail = docConfig(receipt).label === 'Receipt' ? ` is ready:\n${url}` : `\n${url}`;
+  return `${hello}${text}${tail}`;
 }
 
 // Used when the PDF itself is attached, so there is no link in the text.
 export function buildFileMessage({ business, receipt }) {
-  const total = formatMoney(receipt.total, receipt.currency);
-  return `Hello ${receipt.customerName},\n\nThank you for your purchase from ${business.businessName}. Your receipt ${receipt.receiptNumber} (${total}) is attached.`;
+  const { hello, text } = intro({ business, receipt });
+  return `${hello}${text}${docConfig(receipt).label === 'Receipt' ? ' is attached.' : '\nThe PDF is attached.'}`;
 }
 
 export function buildSignMessage({ business, receipt, url }) {
   const total = formatMoney(receipt.total, receipt.currency);
-  return `Hello ${receipt.customerName},\n\nThank you for your purchase from ${business.businessName}. Please confirm you received receipt ${receipt.receiptNumber} (${total}) by signing here:\n${url}`;
+  const cfg = docConfig(receipt);
+  const ask =
+    cfg.label === 'Quotation'
+      ? `Please accept quotation ${receipt.receiptNumber} (${total}) by signing here:`
+      : `Please confirm you received ${cfg.noun} ${receipt.receiptNumber} (${total}) by signing here:`;
+  return `Hello ${receipt.customerName},\n\n${business.businessName} would like your signature. ${ask}\n${url}`;
 }
 
 export function buildWhatsAppUrl(phone, message) {

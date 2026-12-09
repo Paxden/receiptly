@@ -6,7 +6,7 @@ import Logo from '../components/Logo.jsx';
 import SignaturePad from '../components/SignaturePad.jsx';
 import { formatDate, formatMoney } from '../money.js';
 
-// Public page the customer opens from WhatsApp: check the receipt, draw a signature, done.
+// Public page the customer opens from WhatsApp: check the document, draw a signature, done.
 export default function Sign() {
   const { token } = useParams();
   const [data, setData] = useState(null);
@@ -35,6 +35,8 @@ export default function Sign() {
   }
 
   const money = (n) => formatMoney(n, data.currency);
+  const noun = (data?.docLabel || 'Receipt').toLowerCase();
+  const isQuote = data?.docType === 'quotation';
 
   return (
     <>
@@ -53,7 +55,7 @@ export default function Sign() {
 
         {data && (
           <section className="card">
-            <h1>Confirm your receipt</h1>
+            <h1>{isQuote ? 'Accept your quotation' : `Confirm your ${noun}`}</h1>
             <p className="muted">
               {data.businessName} · {data.receiptNumber} · {formatDate(data.date)}
             </p>
@@ -73,7 +75,7 @@ export default function Sign() {
                     <tr key={i}>
                       <td>{i + 1}</td>
                       <td>{it.description}</td>
-                      <td className="num">{it.quantity}</td>
+                      <td className="num">{it.unit ? `${it.quantity} ${it.unit}` : it.quantity}</td>
                       <td className="num">{money(it.unitPrice)}</td>
                     </tr>
                   ))}
@@ -87,17 +89,17 @@ export default function Sign() {
             {done || data.signed ? (
               <div className="success" role="status">
                 <p>
-                  <Icon name="check" /> {done || `This receipt was signed on ${formatDate(data.signedAt)}.`}
+                  <Icon name="check" /> {done || `This ${noun} was signed on ${formatDate(data.signedAt)}.`}
                 </p>
               </div>
             ) : data.status === 'void' ? (
               <p className="error" role="alert">
-                This receipt has been voided and can no longer be signed.
+                This {noun} has been voided and can no longer be signed.
               </p>
             ) : (
               <>
                 <h2 className="sign-title">Sign below, {data.customerName}</h2>
-                <p className="hint">By signing you confirm you received the items above.</p>
+                <p className="hint">{isQuote ? `By signing you accept this quotation from ${data.businessName}.` : 'By signing you confirm you received the items above.'}</p>
                 <SignaturePad onSave={save} busy={busy} saveLabel="Confirm and sign" />
                 {error && (
                   <p className="error" role="alert">

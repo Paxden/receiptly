@@ -16,7 +16,7 @@ export default function Register() {
     setError('');
     try {
       await register(formData);
-      navigate('/');
+      navigate('/documents');
     } catch (err) {
       setError(errorMessage(err));
     } finally {

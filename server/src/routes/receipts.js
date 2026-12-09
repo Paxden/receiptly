@@ -12,6 +12,7 @@ import { isMailConfigured, sendReceiptEmail } from '../utils/mailer.js';
 import { buildFileMessage, buildShareMessage, buildSignMessage, buildWhatsAppUrl, normalizePhone, publicBaseUrl } from '../utils/whatsapp.js';
 import { parseSignature } from '../utils/signature.js';
 import { appBaseUrl } from '../utils/resetToken.js';
+import { DOC_TYPES, docConfig, formatNumber, pdfFilename, prefixFor } from '../utils/docTypes.js';
 
 const router = Router();
 router.use(requireAuth);
@@ -20,7 +21,7 @@ async function findOwned(req, { withSignature = false } = {}) {
   const query = Receipt.findOne({ _id: req.params.id, business: req.business._id });
   if (withSignature) query.select('+signatureData');
   const receipt = await query;
-  if (!receipt) throw new HttpError(404, 'Receipt not found');
+  if (!receipt) throw new HttpError(404, 'Document not found');
   return receipt;
 }
 
@@ -30,7 +31,8 @@ router.get('/stats', async (req, res) => {
   const now = new Date();
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
   const group = { $group: { _id: null, count: { $sum: 1 }, total: { $sum: '$total' } } };
-  const base = { business: req.business._id, status: 'issued' };
+  // only receipts are money received; invoices and quotations are not counted as income
+  const base = { business: req.business._id, status: 'issued', docType: { $nin: ['invoice', 'quotation'] } };
 
   const [all, month] = await Promise.all([
     Receipt.aggregate([{ $match: base }, group]),
@@ -48,18 +50,24 @@ router.get('/', async (req, res) => {
   const page = Math.max(1, Number(req.query.page) || 1);
   const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 15));
   const q = clean(req.query.q);
+  const type = clean(req.query.type).toLowerCase();
 
   const filter = { business: req.business._id };
+  if (type === 'receipt') filter.docType = { $nin: ['invoice', 'quotation'] }; // includes older records with no type
+  else if (DOC_TYPES[type]) filter.docType = type;
   if (q) {
     const rx = new RegExp(escapeRegex(q), 'i');
     filter.$or = [{ customerName: rx }, { receiptNumber: rx }, { customerEmail: rx }];
   }
 
   const [receipts, total] = await Promise.all([
+    // only the columns the list shows; lean() skips building full Mongoose documents
     Receipt.find(filter)
+      .select('docType receiptNumber date dueDate customerName customerEmail total currency status sharedAt emailedAt emailedTo')
       .sort({ createdAt: -1 })
       .skip((page - 1) * limit)
-      .limit(limit),
+      .limit(limit)
+      .lean(),
     Receipt.countDocuments(filter),
   ]);
 
@@ -71,12 +79,13 @@ router.post('/', async (req, res) => {
   const totals = computeTotals(input.items, input);
 
   // Atomic counter => unique, sequential numbers per business
+  const cfg = DOC_TYPES[input.docType];
   const business = await Business.findByIdAndUpdate(
     req.business._id,
-    { $inc: { receiptCounter: 1 } },
+    { $inc: { [cfg.counterField]: 1 } },
     { new: true },
   );
-  const receiptNumber = `${business.receiptPrefix}-${String(business.receiptCounter).padStart(5, '0')}`;
+  const receiptNumber = formatNumber(prefixFor(business, input.docType), business[cfg.counterField]);
 
   const receipt = await Receipt.create({
     business: business._id,
@@ -100,7 +109,7 @@ router.get('/:id/pdf', async (req, res) => {
   res.set({
     'Content-Type': 'application/pdf',
     'Content-Length': pdf.length,
-    'Content-Disposition': `inline; filename="Receipt-${receipt.receiptNumber}.pdf"`,
+    'Content-Disposition': `inline; filename="${pdfFilename(receipt)}"`,
   });
   res.send(pdf);
 });
@@ -137,14 +146,14 @@ router.get('/:id/share', async (req, res) => {
 // Signature drawn on the owner's own device (customer signs on the owner's phone). Once, then locked.
 router.post('/:id/signature', async (req, res) => {
   const receipt = await findOwned(req);
-  if (receipt.status === 'void') throw new HttpError(400, 'A void receipt cannot be signed');
+  if (receipt.status === 'void') throw new HttpError(400, 'A void document cannot be signed');
   const png = parseSignature(req.body?.signature);
 
   const result = await Receipt.updateOne(
     { _id: receipt._id, signedAt: { $exists: false } },
     { $set: { signatureData: png, signedAt: new Date(), signedVia: 'device' } },
   );
-  if (!result.modifiedCount) throw new HttpError(409, 'This receipt has already been signed');
+  if (!result.modifiedCount) throw new HttpError(409, 'This document has already been signed');
   res.json({ receipt: await findOwned(req) });
 });
 
@@ -172,7 +181,7 @@ router.post('/:id/send', async (req, res) => {
   receipt.emailedTo = to;
   receipt.emailedAt = new Date();
   await receipt.save();
-  res.json({ message: `Receipt sent to ${to}`, receipt });
+  res.json({ message: `${docConfig(receipt).label} sent to ${to}`, receipt });
 });
 
 // Receipts are financial records: void instead of delete.

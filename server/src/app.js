@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import cors from 'cors';
+import compression from 'compression';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import authRoutes from './routes/auth.js';
@@ -11,6 +12,7 @@ import receiptRoutes from './routes/receipts.js';
 import publicRoutes, { servePublicPdf } from './routes/public.js';
 import guestRoutes from './routes/guest.js';
 import { notFound, errorHandler } from './middleware/errors.js';
+import { slowRequestLog } from './middleware/timing.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -44,6 +46,9 @@ export function createApp() {
       exposedHeaders: ['Content-Disposition'],
     }),
   );
+  // gzip and Brotli for JSON, HTML, JS and CSS (PDFs and images are already compressed and are skipped)
+  app.use(compression());
+  app.use(slowRequestLog);
   app.use(express.json({ limit: '100kb' }));
 
   const authLimiter = rateLimit({

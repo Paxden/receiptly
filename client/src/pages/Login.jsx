@@ -18,7 +18,7 @@ export default function Login() {
     setError('');
     try {
       await login(email, password);
-      navigate('/');
+      navigate('/documents');
     } catch (err) {
       setError(errorMessage(err));
     } finally {

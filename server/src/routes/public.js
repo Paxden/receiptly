@@ -4,6 +4,7 @@ import Receipt from '../models/Receipt.js';
 import { HttpError } from '../middleware/errors.js';
 import { buildReceiptPdf } from '../utils/pdf.js';
 import { parseSignature } from '../utils/signature.js';
+import { docConfig, docTypeOf, pdfFilename } from '../utils/docTypes.js';
 
 // No sign-in here: access is by the long random token in the link the business owner shares.
 const router = Router();
@@ -17,7 +18,7 @@ export async function servePublicPdf(req, res) {
   checkToken(token);
 
   const receipt = await Receipt.findOne({ shareToken: token }).select('+signatureData');
-  if (!receipt) throw new HttpError(404, 'Receipt not found');
+  if (!receipt) throw new HttpError(404, 'Document not found');
 
   const business = await Business.findById(receipt.business).select('+logoData');
   const pdf = await buildReceiptPdf({ business, receipt });
@@ -25,7 +26,7 @@ export async function servePublicPdf(req, res) {
   res.set({
     'Content-Type': 'application/pdf',
     'Content-Length': pdf.length,
-    'Content-Disposition': `inline; filename="Receipt-${receipt.receiptNumber}.pdf"`,
+    'Content-Disposition': `inline; filename="${pdfFilename(receipt)}"`,
     'Cache-Control': 'private, no-store',
     'X-Robots-Tag': 'noindex, nofollow',
   });
@@ -43,10 +44,12 @@ router.get('/sign/:token', async (req, res) => {
 
   res.json({
     businessName: business?.businessName || '',
+    docType: docTypeOf(receipt),
+    docLabel: docConfig(receipt).label,
     receiptNumber: receipt.receiptNumber,
     customerName: receipt.customerName,
     date: receipt.date,
-    items: receipt.items.map((i) => ({ description: i.description, quantity: i.quantity, unitPrice: i.unitPrice })),
+    items: receipt.items.map((i) => ({ description: i.description, quantity: i.quantity, unit: i.unit || '', unitPrice: i.unitPrice })),
     subtotal: receipt.subtotal,
     discount: receipt.discount,
     total: receipt.total,
@@ -70,10 +73,10 @@ router.post('/sign/:token', async (req, res) => {
   if (!updated) {
     const existing = await Receipt.findOne({ signToken: token });
     if (!existing) throw new HttpError(404, 'This signing link is not valid');
-    if (existing.status === 'void') throw new HttpError(400, 'This receipt has been voided and can no longer be signed');
-    throw new HttpError(409, 'This receipt has already been signed');
+    if (existing.status === 'void') throw new HttpError(400, `This ${docConfig(existing).noun} has been voided and can no longer be signed`);
+    throw new HttpError(409, `This ${docConfig(existing).noun} has already been signed`);
   }
-  res.json({ message: 'Thank you. Your signature has been added to the receipt.' });
+  res.json({ message: `Thank you. Your signature has been added to the ${docConfig(updated).noun}.` });
 });
 
 export default router;

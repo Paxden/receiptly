@@ -1,17 +1,20 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import Icon from './components/Icon.jsx';
 import { Navigate, NavLink, Outlet, Route, Routes } from 'react-router-dom';
 import { useAuth } from './auth.jsx';
-import Login from './pages/Login.jsx';
-import Register from './pages/Register.jsx';
-import Dashboard from './pages/Dashboard.jsx';
-import NewReceipt from './pages/NewReceipt.jsx';
-import ReceiptView from './pages/ReceiptView.jsx';
-import Settings from './pages/Settings.jsx';
-import ForgotPassword from './pages/ForgotPassword.jsx';
-import ResetPassword from './pages/ResetPassword.jsx';
-import Guest from './pages/Guest.jsx';
-import Sign from './pages/Sign.jsx';
+const Login = lazy(() => import('./pages/Login.jsx'));
+const Register = lazy(() => import('./pages/Register.jsx'));
+const Dashboard = lazy(() => import('./pages/Dashboard.jsx'));
+const NewReceipt = lazy(() => import('./pages/NewReceipt.jsx'));
+const ReceiptView = lazy(() => import('./pages/ReceiptView.jsx'));
+const Settings = lazy(() => import('./pages/Settings.jsx'));
+const ForgotPassword = lazy(() => import('./pages/ForgotPassword.jsx'));
+const ResetPassword = lazy(() => import('./pages/ResetPassword.jsx'));
+const Guest = lazy(() => import('./pages/Guest.jsx'));
+const Sign = lazy(() => import('./pages/Sign.jsx'));
+const Landing = lazy(() => import('./pages/Landing.jsx'));
+import PoweredBy from './components/PoweredBy.jsx';
+import { PageSkeleton } from './components/Skeleton.jsx';
 
 function Shell() {
   const { business, logout } = useAuth();
@@ -47,11 +50,11 @@ function Shell() {
             aria-label="Main"
             onClick={(e) => e.target.closest('a, button') && setOpen(false)}
           >
-            <NavLink to="/" end>
-              <Icon name="receipt" /> Receipts
+            <NavLink to="/documents" end>
+              <Icon name="receipt" /> Documents
             </NavLink>
-            <NavLink to="/receipts/new">
-              <Icon name="plus" /> New receipt
+            <NavLink to="/documents/new">
+              <Icon name="plus" /> New document
             </NavLink>
             <NavLink to="/settings">
               <Icon name="settings" /> Settings
@@ -63,7 +66,10 @@ function Shell() {
         </div>
       </header>
       <main className="container" id="main">
-        <Outlet />
+        <Suspense fallback={<PageSkeleton />}>
+          <Outlet />
+        </Suspense>
+        <PoweredBy className="page-powered" />
       </main>
     </>
   );
@@ -71,20 +77,29 @@ function Shell() {
 
 function Protected() {
   const { business, loading } = useAuth();
-  if (loading) return <p className="center muted">Loading…</p>;
+  if (loading) return <main className="container"><PageSkeleton label="Loading your account" /></main>;
   if (!business) return <Navigate to="/login" replace />;
   return <Shell />;
 }
 
 function GuestOnly({ children }) {
   const { business, loading } = useAuth();
-  if (loading) return <p className="center muted">Loading…</p>;
-  return business ? <Navigate to="/" replace /> : children;
+  if (loading) return <main className="container"><PageSkeleton label="Loading" /></main>;
+  return business ? <Navigate to="/documents" replace /> : children;
+}
+
+// The front door: visitors see the landing page, signed-in owners go straight to their documents.
+function Home() {
+  const { business, loading } = useAuth();
+  if (loading) return <main className="container"><PageSkeleton label="Loading" /></main>;
+  return business ? <Navigate to="/documents" replace /> : <Landing />;
 }
 
 export default function App() {
   return (
+    <Suspense fallback={<main className="container"><PageSkeleton /></main>}>
     <Routes>
+      <Route path="/" element={<Home />} />
       <Route path="/login" element={<GuestOnly><Login /></GuestOnly>} />
       <Route path="/register" element={<GuestOnly><Register /></GuestOnly>} />
       <Route path="/forgot-password" element={<GuestOnly><ForgotPassword /></GuestOnly>} />
@@ -92,12 +107,14 @@ export default function App() {
       <Route path="/sign/:token" element={<Sign />} />
       <Route path="/guest" element={<GuestOnly><Guest /></GuestOnly>} />
       <Route element={<Protected />}>
-        <Route path="/" element={<Dashboard />} />
-        <Route path="/receipts/new" element={<NewReceipt />} />
+        <Route path="/documents" element={<Dashboard />} />
+        <Route path="/documents/new" element={<NewReceipt />} />
+        <Route path="/receipts/new" element={<Navigate to="/documents/new?type=receipt" replace />} />
         <Route path="/receipts/:id" element={<ReceiptView />} />
         <Route path="/settings" element={<Settings />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+    </Suspense>
   );
 }

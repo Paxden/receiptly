@@ -1,14 +1,19 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import Icon from '../components/Icon.jsx';
 import SignaturePad from '../components/SignaturePad.jsx';
 import api, { errorMessage } from '../api.js';
 import { formatDate, formatMoney } from '../money.js';
 import { canShareFiles, sharePdfFile } from '../shareReceipt.js';
+import { DOC_TYPES, docTypeOf, pdfName } from '../docTypes.js';
+import { PageSkeleton } from '../components/Skeleton.jsx';
+import { useToast } from '../toast.jsx';
 
 export default function ReceiptView() {
   const { id } = useParams();
   const { state } = useLocation();
+  const toast = useToast();
+  const sendingRef = useRef(false);
   const [receipt, setReceipt] = useState(null);
   const [pdfUrl, setPdfUrl] = useState(null);
   const [pdfBlob, setPdfBlob] = useState(null); // kept ready so sharing can start straight from the tap
@@ -17,34 +22,39 @@ export default function ReceiptView() {
   const [emailing, setEmailing] = useState(false);
   const [signing, setSigning] = useState(false);
   const [signBusy, setSignBusy] = useState(false);
-  const [flash, setFlash] = useState(state?.flash || '');
   const [error, setError] = useState('');
 
-  const loadPdf = useCallback(async () => {
-    const res = await api.get(`/receipts/${id}/pdf`, { responseType: 'blob' });
+  const loadPdf = useCallback(async (signal) => {
+    const res = await api.get(`/receipts/${id}/pdf`, { responseType: 'blob', signal });
     setPdfBlob(res.data);
     setPdfUrl(URL.createObjectURL(res.data));
   }, [id]);
 
+  // the document, its PDF and its share links all load at once; leaving the page cancels them
   useEffect(() => {
+    const ctrl = new AbortController();
     api
-      .get(`/receipts/${id}`)
-      .then((res) => {
-        setReceipt(res.data.receipt);
-      })
-      .catch((err) => setError(errorMessage(err)));
-    loadPdf().catch(() => setError((prev) => prev || 'Could not load the PDF preview.'));
-  }, [id, loadPdf]);
+      .get(`/receipts/${id}`, { signal: ctrl.signal })
+      .then((res) => setReceipt(res.data.receipt))
+      .catch((err) => !ctrl.signal.aborted && setError(errorMessage(err)));
+    loadPdf(ctrl.signal).catch((err) => {
+      if (!ctrl.signal.aborted) toast.error('Could not load the PDF preview.');
+      void err;
+    });
+    api
+      .get(`/receipts/${id}/share`, { signal: ctrl.signal })
+      .then((res) => setShare(res.data))
+      .catch(() => {});
+    return () => ctrl.abort();
+  }, [id, loadPdf, toast]);
+
+  // the creation message arrives with the navigation
+  useEffect(() => {
+    if (state?.flash) toast.success(state.flash);
+  }, [state, toast]);
 
   // Free the previous blob URL whenever it changes or the page unmounts
   useEffect(() => () => pdfUrl && URL.revokeObjectURL(pdfUrl), [pdfUrl]);
-
-  useEffect(() => {
-    api
-      .get(`/receipts/${id}/share`)
-      .then((res) => setShare(res.data))
-      .catch(() => {});
-  }, [id]);
 
   async function markShared() {
     try {
@@ -56,16 +66,16 @@ export default function ReceiptView() {
   }
 
   async function saveSignature(signature) {
+    if (signBusy) return;
     setSignBusy(true);
-    setError('');
     try {
       const { data } = await api.post(`/receipts/${id}/signature`, { signature });
       setReceipt(data.receipt);
       setSigning(false);
-      setFlash('Signature added to the receipt.');
+      toast.success('Signature added.');
       await loadPdf();
     } catch (err) {
-      setError(errorMessage(err));
+      toast.error(errorMessage(err));
     } finally {
       setSignBusy(false);
     }
@@ -73,32 +83,32 @@ export default function ReceiptView() {
 
   // The customer may have signed from their own phone since this page loaded.
   async function checkSignature() {
-    setError('');
     try {
       const { data } = await api.get(`/receipts/${id}`);
       setReceipt(data.receipt);
       if (data.receipt.signedAt) {
-        setFlash('The customer has signed.');
+        toast.success('The customer has signed.');
         await loadPdf();
       } else {
-        setFlash('Not signed yet.');
+        toast.info('Not signed yet.');
       }
     } catch (err) {
-      setError(errorMessage(err));
+      toast.error(errorMessage(err));
     }
   }
 
   async function sendEmail() {
+    if (sendingRef.current) return;
+    sendingRef.current = true;
     setEmailing(true);
-    setError('');
-    setFlash('');
     try {
       const { data } = await api.post(`/receipts/${id}/send`);
       setReceipt(data.receipt);
-      setFlash(data.message);
+      toast.success(data.message);
     } catch (err) {
-      setError(errorMessage(err));
+      toast.error(errorMessage(err));
     } finally {
+      sendingRef.current = false;
       setEmailing(false);
     }
   }
@@ -108,61 +118,67 @@ export default function ReceiptView() {
       await navigator.clipboard.writeText(share.url);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
+      toast.success('Link copied.');
       markShared();
     } catch {
-      setError('Could not copy. Long-press the link to copy it instead.');
+      toast.error('Could not copy. Long-press the link to copy it instead.');
     }
   }
 
   async function sendPdf() {
-    setError('');
-    setFlash('');
+    if (sendingRef.current) return;
+    sendingRef.current = true;
     // open the fallback tab inside the tap itself, so the browser does not block it
     const tab = canShareFiles() ? null : window.open('', '_blank');
     try {
       const result = await sharePdfFile({
         blob: pdfBlob,
-        filename: `Receipt-${receipt.receiptNumber}.pdf`,
+        filename: pdfName(receipt),
         text: share.fileMessage,
         fallbackUrl: share.fileWhatsappUrl,
         tab,
       });
       if (result !== 'cancelled') markShared();
       if (result === 'downloaded') {
-        setFlash('PDF downloaded. In the WhatsApp chat that opened, tap the paperclip and attach it.');
+        toast.info('PDF downloaded. In the WhatsApp chat that opened, tap the paperclip and attach it.');
       }
     } catch {
       tab?.close();
-      setError('Could not send the PDF. Download it and attach it in WhatsApp instead.');
+      toast.error('Could not send the PDF. Download it and attach it in WhatsApp instead.');
+    } finally {
+      sendingRef.current = false;
     }
   }
 
   const fileShare = canShareFiles();
 
   async function voidReceipt() {
-    if (!window.confirm('Void this receipt? It stays on record but is marked VOID and excluded from your totals.')) {
+    if (!window.confirm(`Void this ${t.noun}? It stays on record but is marked VOID and excluded from your totals.`)) {
       return;
     }
     try {
       const { data } = await api.post(`/receipts/${id}/void`);
       setReceipt(data.receipt);
+      toast.success(`${t.label} voided.`);
       await loadPdf();
     } catch (err) {
-      setError(errorMessage(err));
+      toast.error(errorMessage(err));
     }
   }
 
-  if (!receipt) return error ? <p className="error" role="alert">{error}</p> : <p className="muted center">Loading…</p>;
+  const t = DOC_TYPES[docTypeOf(receipt)];
+
+  if (!receipt) return error ? <p className="error" role="alert">{error}</p> : <PageSkeleton label="Loading document" />;
 
   return (
     <>
       <div className="page-head">
         <div>
-          <Link to="/" className="muted">
-            <Icon name="back" /> All receipts
+          <Link to="/documents" className="muted">
+            <Icon name="back" /> All documents
           </Link>
           <h1>
-            {receipt.receiptNumber} {receipt.status === 'void' && <span className="badge bad">Void</span>}
+            {receipt.receiptNumber} <span className="type-tag">{t.label}</span> {receipt.status === 'void' && <span className="badge bad">Void</span>}
           </h1>
           <p className="muted">
             {receipt.customerName} · {formatDate(receipt.date)} · {formatMoney(receipt.total, receipt.currency)}
@@ -170,7 +186,7 @@ export default function ReceiptView() {
         </div>
         <div className="actions">
           {pdfUrl && (
-            <a className="btn" href={pdfUrl} download={`Receipt-${receipt.receiptNumber}.pdf`}>
+            <a className="btn" href={pdfUrl} download={pdfName(receipt)}>
               <Icon name="download" /> Download PDF
             </a>
           )}
@@ -182,7 +198,6 @@ export default function ReceiptView() {
         </div>
       </div>
 
-      {flash && <p className="success" role="status">{flash}</p>}
       {error && <p className="error" role="alert">{error}</p>}
 
       {receipt.status !== 'void' && (
@@ -228,7 +243,7 @@ export default function ReceiptView() {
 
       {receipt.status !== 'void' && (
         <section className="card share-card" aria-labelledby="sig-title">
-          <h2 id="sig-title">Customer signature</h2>
+          <h2 id="sig-title">{receipt.docType === 'quotation' ? 'Customer acceptance' : 'Customer signature'}</h2>
           {receipt.signedAt ? (
             <p className="signed-line">
               <Icon name="check" /> Signed {receipt.signedVia === 'link' ? 'by the customer on their phone' : 'on this device'} on{' '}
@@ -260,14 +275,14 @@ export default function ReceiptView() {
               </div>
               <p className="hint">
                 Ask customer to sign sends a link on WhatsApp where they draw their signature. Once they have signed, it
-                is added to the receipt and you can send the finished PDF. A receipt can be signed once.
+                is added to the {t.noun} and you can send the finished PDF. A {t.noun} can be signed once.
               </p>
             </>
           )}
         </section>
       )}
 
-      {pdfUrl && <iframe title="Receipt PDF" src={pdfUrl} className="pdf-frame" />}
+      {pdfUrl && <iframe title={`${t.label} PDF`} src={pdfUrl} className="pdf-frame" loading="lazy" />}
     </>
   );
 }

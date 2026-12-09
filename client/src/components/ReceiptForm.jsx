@@ -1,14 +1,18 @@
 import { useMemo, useState } from 'react';
 import Icon from './Icon.jsx';
-import { computeTotals, formatMoney, todayLocal } from '../money.js';
+import { addDaysLocal, computeTotals, formatMoney, todayLocal } from '../money.js';
+import { DOC_TYPES } from '../docTypes.js';
 
 const PAYMENT_METHODS = ['Cash', 'Bank Transfer', 'POS', 'Card', 'Cheque', 'Other'];
 // amounts inside the table drop the currency code (it is in the column heading) so phones have room
 const plain = (n) => Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const emptyDraft = () => ({ description: '', quantity: '1', unitPrice: '' });
+const emptyDraft = () => ({ description: '', quantity: '1', unit: '', unitPrice: '' });
+// suggestions only: the field accepts anything (50 kg, 12 bags, 3 hrs...)
+const UNIT_SUGGESTIONS = ['pcs', 'kg', 'g', 'litres', 'yards', 'metres', 'bags', 'cartons', 'boxes', 'pairs', 'sets', 'hrs', 'days'];
 
 // Write the customer and payment details, add items one at a time into a table, then submit.
-export default function ReceiptForm({ currency, heading, onSubmit, busy, error, submitLabel }) {
+export default function ReceiptForm({ docType = 'receipt', currency, heading, onSubmit, busy, error, submitLabel }) {
+  const t = DOC_TYPES[docType];
   const [form, setForm] = useState({
     customerName: '',
     customerEmail: '',
@@ -17,6 +21,7 @@ export default function ReceiptForm({ currency, heading, onSubmit, busy, error, 
     discount: '',
     notes: '',
     date: todayLocal(),
+    dueDate: t.defaultDays ? addDaysLocal(t.defaultDays) : '',
   });
   const [items, setItems] = useState([]);
   const [draft, setDraft] = useState(emptyDraft());
@@ -40,7 +45,7 @@ export default function ReceiptForm({ currency, heading, onSubmit, busy, error, 
     if (!(quantity > 0)) return setItemError('Quantity must be more than 0.'), null;
     if (draft.unitPrice === '' || !(unitPrice >= 0)) return setItemError('Enter the price.'), null;
     setItemError('');
-    const row = { description, quantity: draft.quantity, unitPrice: draft.unitPrice };
+    const row = { description, quantity: draft.quantity, unit: draft.unit.trim(), unitPrice: draft.unitPrice };
     const next = editing === null ? [...items, row] : items.map((it, i) => (i === editing ? row : it));
     setItems(next);
     setDraft(emptyDraft());
@@ -78,7 +83,13 @@ export default function ReceiptForm({ currency, heading, onSubmit, busy, error, 
       if (!list) return;
     }
     if (list.length === 0) return setItemError('Add at least one item.');
-    onSubmit({ ...form, items: list });
+    const { paymentMethod, dueDate, ...rest } = form;
+    onSubmit({
+      ...rest,
+      docType,
+      items: list,
+      ...(docType === 'receipt' ? { paymentMethod } : { dueDate }),
+    });
   }
 
   return (
@@ -122,6 +133,23 @@ export default function ReceiptForm({ currency, heading, onSubmit, busy, error, 
               onKeyDown={onDraftKey}
             />
           </label>
+          <label className="item-unit">
+            Unit
+            <input
+              list="unit-options"
+              value={draft.unit}
+              onChange={setField('unit')}
+              onKeyDown={onDraftKey}
+              maxLength={20}
+              placeholder="pcs, kg…"
+              autoComplete="off"
+            />
+            <datalist id="unit-options">
+              {UNIT_SUGGESTIONS.map((u) => (
+                <option key={u} value={u} />
+              ))}
+            </datalist>
+          </label>
           <label className="item-price">
             Price ({currency})
             <input
@@ -146,7 +174,7 @@ export default function ReceiptForm({ currency, heading, onSubmit, busy, error, 
 
         <div className="table-wrap">
           <table className="items-table">
-            <caption className="sr-only">Items added to this receipt</caption>
+            <caption className="sr-only">Items added to this document</caption>
             <thead>
               <tr>
                 <th scope="col">S/N</th>
@@ -170,7 +198,7 @@ export default function ReceiptForm({ currency, heading, onSubmit, busy, error, 
                 <tr key={i} className={editing === i ? 'is-editing' : ''}>
                   <td>{i + 1}</td>
                   <td>{it.description}</td>
-                  <td className="num">{it.quantity}</td>
+                  <td className="num">{it.unit ? `${it.quantity} ${it.unit}` : it.quantity}</td>
                   <td className="num">{plain(it.unitPrice)}</td>
                   <td className="row-actions">
                     <button type="button" className="icon-btn" aria-label={`Edit item ${i + 1}`} title="Edit" onClick={() => editRow(i)}>
@@ -188,16 +216,23 @@ export default function ReceiptForm({ currency, heading, onSubmit, busy, error, 
       </fieldset>
 
       <fieldset>
-        <legend>Payment</legend>
+        <legend>{docType === 'receipt' ? 'Payment' : 'Dates and discount'}</legend>
         <div className="grid">
-          <label>
-            Payment method
-            <select value={form.paymentMethod} onChange={set('paymentMethod')}>
-              {PAYMENT_METHODS.map((m) => (
-                <option key={m}>{m}</option>
-              ))}
-            </select>
-          </label>
+          {docType === 'receipt' ? (
+            <label>
+              Payment method
+              <select value={form.paymentMethod} onChange={set('paymentMethod')}>
+                {PAYMENT_METHODS.map((m) => (
+                  <option key={m}>{m}</option>
+                ))}
+              </select>
+            </label>
+          ) : (
+            <label>
+              {t.dateLabel}
+              <input type="date" value={form.dueDate} min={form.date} onChange={set('dueDate')} />
+            </label>
+          )}
           <label>
             Date
             <input type="date" value={form.date} onChange={set('date')} required />
@@ -225,14 +260,14 @@ export default function ReceiptForm({ currency, heading, onSubmit, busy, error, 
           </div>
         )}
         <div className="grand">
-          <span>Total</span>
+          <span>{t.totalLabel}</span>
           <span>{formatMoney(totals.total, currency)}</span>
         </div>
       </div>
 
       {error && <p className="error" role="alert">{error}</p>}
       <button className="btn" disabled={busy}>
-        <Icon name="receipt" /> {busy ? 'Please wait…' : submitLabel}
+        <Icon name={t.icon} /> {busy ? 'Please wait…' : submitLabel}
       </button>
     </form>
   );

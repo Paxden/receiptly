@@ -1,4 +1,6 @@
+import { Link } from 'react-router-dom';
 import Logo from './Logo.jsx';
+import PoweredBy from './PoweredBy.jsx';
 
 const TEETH = 22;
 const ZIGZAG = ['0,0']
@@ -51,10 +53,12 @@ export default function AuthLayout({ title, subtitle, children, footer, wide = f
   return (
     <div className={`auth${wide ? ' auth-wide' : ''}`}>
       <aside className="auth-panel">
-        <Logo tone="light" />
+        <Link to="/" aria-label="Receiptly home">
+          <Logo tone="light" />
+        </Link>
         <div className="auth-pitch">
-          <h2>Receipts your customers will keep.</h2>
-          <p>Add your logo once. Every receipt goes out as a clean PDF with your business name on it.</p>
+          <h2>Documents your customers will keep.</h2>
+          <p>Add your logo once. Every receipt, invoice and quotation goes out as a clean PDF with your business name on it.</p>
         </div>
         <Slip />
       </aside>
@@ -64,6 +68,7 @@ export default function AuthLayout({ title, subtitle, children, footer, wide = f
           <p className="lede">{subtitle}</p>
           {children}
           <p className="auth-foot">{footer}</p>
+          <PoweredBy className="auth-powered" />
         </div>
       </main>
     </div>

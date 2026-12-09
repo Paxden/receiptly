@@ -14,7 +14,7 @@ test('parseReceiptInput cleans and converts a valid body', () => {
   const r = parseReceiptInput(valid);
   assert.equal(r.customerName, 'Ada Obi');
   assert.equal(r.customerEmail, 'ada@example.com');
-  assert.deepEqual(r.items, [{ description: 'Rice (50kg)', quantity: 2, unitPrice: 75000 }]);
+  assert.deepEqual(r.items, [{ description: 'Rice (50kg)', quantity: 2, unitPrice: 75000, unit: '' }]);
   assert.equal(r.paymentMethod, 'Bank Transfer');
   assert.ok(r.date instanceof Date);
 });

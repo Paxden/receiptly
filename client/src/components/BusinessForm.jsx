@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import ThemePicker from './ThemePicker.jsx';
 
 const CURRENCIES = ['NGN', 'USD', 'GBP', 'EUR', 'GHS', 'KES', 'ZAR'];
 const MAX_LOGO = 1024 * 1024;
@@ -23,6 +24,9 @@ export default function BusinessForm({ mode, initial = {}, onSubmit, busy, error
     taxId: initial.taxId || '',
     currency: initial.currency || 'NGN',
     receiptPrefix: initial.receiptPrefix || 'RCT',
+    invoicePrefix: initial.invoicePrefix || 'INV',
+    quotationPrefix: initial.quotationPrefix || 'QUO',
+    theme: initial.theme || 'classic',
     footerNote: initial.footerNote || '',
   });
   const [logoFile, setLogoFile] = useState(null);
@@ -92,7 +96,7 @@ export default function BusinessForm({ mode, initial = {}, onSubmit, busy, error
                 Remove
               </button>
             )}
-            <p className="hint">PNG or JPG, up to 1MB. A square logo works best. It appears on every receipt.</p>
+            <p className="hint">PNG or JPG, up to 1MB. A square logo works best. It appears on every document.</p>
             {logoError && <p className="error" role="alert">{logoError}</p>}
           </div>
         </div>
@@ -137,7 +141,13 @@ export default function BusinessForm({ mode, initial = {}, onSubmit, busy, error
       </fieldset>
 
       <fieldset>
-        <legend>Receipt settings</legend>
+        <legend>Document style</legend>
+        <p className="hint">How your receipts, invoices and quotations look as PDFs. You can change it any time.</p>
+        <ThemePicker value={f.theme} onChange={(theme) => setF((prev) => ({ ...prev, theme }))} />
+      </fieldset>
+
+      <fieldset>
+        <legend>Document settings</legend>
         <div className="grid">
           <label>
             Currency
@@ -151,8 +161,16 @@ export default function BusinessForm({ mode, initial = {}, onSubmit, busy, error
             Receipt number prefix
             <input value={f.receiptPrefix} onChange={set('receiptPrefix')} maxLength={6} />
           </label>
+          <label>
+            Invoice number prefix
+            <input value={f.invoicePrefix} onChange={set('invoicePrefix')} maxLength={6} />
+          </label>
+          <label>
+            Quotation number prefix
+            <input value={f.quotationPrefix} onChange={set('quotationPrefix')} maxLength={6} />
+          </label>
           <label className="span-2">
-            Footer message on every receipt
+            Footer message on every document
             <input
               value={f.footerNote}
               onChange={set('footerNote')}

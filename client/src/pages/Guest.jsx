@@ -8,11 +8,16 @@ import ReceiptForm from '../components/ReceiptForm.jsx';
 import { computeTotals, formatMoney } from '../money.js';
 import { normalizePhone } from '../phone.js';
 import { canShareFiles, sharePdfFile } from '../shareReceipt.js';
+import PoweredBy from '../components/PoweredBy.jsx';
+import { useToast } from '../toast.jsx';
+import { DOC_TYPES, DOC_TYPE_KEYS, fileMessage } from '../docTypes.js';
 
 // Guest mode: no account. Business details stay on this device (localStorage), the receipt PDF
 // is made by the server on request and nothing is saved there.
 const PROFILE_KEY = 'receiptly.guest.profile';
-const COUNTER_KEY = 'receiptly.guest.counter';
+const COUNTER_KEY = 'receiptly.guest.counter'; // receipts; invoices and quotations get their own suffix
+const counterKey = (type) => (type === 'receipt' ? COUNTER_KEY : `${COUNTER_KEY}.${type}`);
+const PREFIX_FIELD = { receipt: ['receiptPrefix', 'RCT'], invoice: ['invoicePrefix', 'INV'], quotation: ['quotationPrefix', 'QUO'] };
 
 const readJson = (key) => {
   try {
@@ -42,9 +47,9 @@ async function guestError(err) {
   const data = err.response?.data;
   if (data instanceof Blob) {
     try {
-      return JSON.parse(await data.text()).message || 'Could not create the receipt';
+      return JSON.parse(await data.text()).message || 'Could not create the document';
     } catch {
-      return 'Could not create the receipt';
+      return 'Could not create the document';
     }
   }
   return errorMessage(err);
@@ -57,6 +62,7 @@ export default function Guest() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [formKey, setFormKey] = useState(0);
+  const [docType, setDocType] = useState('receipt');
 
   // free the blob URL when it changes or the page closes
   useEffect(() => () => result?.url && URL.revokeObjectURL(result.url), [result]);
@@ -80,8 +86,10 @@ export default function Guest() {
     setError('');
     try {
       const { fields, logoDataUrl } = profile;
-      const counter = (Number(localStorage.getItem(COUNTER_KEY)) || 0) + 1;
-      const receiptNumber = `${fields.receiptPrefix || 'RCT'}-${String(counter).padStart(5, '0')}`;
+      const type = payload.docType || docType;
+      const counter = (Number(localStorage.getItem(counterKey(type))) || 0) + 1;
+      const [prefixField, prefixDefault] = PREFIX_FIELD[type];
+      const receiptNumber = `${fields[prefixField] || prefixDefault}-${String(counter).padStart(5, '0')}`;
 
       const fd = new FormData();
       for (const [k, v] of Object.entries(fields)) fd.append(k, v);
@@ -94,7 +102,7 @@ export default function Guest() {
 
       const res = await api.post('/guest/receipt', fd, { responseType: 'blob' });
       try {
-        localStorage.setItem(COUNTER_KEY, String(counter));
+        localStorage.setItem(counterKey(type), String(counter));
       } catch {
         /* ignore */
       }
@@ -106,6 +114,8 @@ export default function Guest() {
         blob: res.data,
         url: URL.createObjectURL(res.data),
         receiptNumber,
+        docType: type,
+        dueDate: payload.dueDate,
         customerName: payload.customerName,
         customerPhone: payload.customerPhone,
         total: totals.total,
@@ -125,7 +135,7 @@ export default function Guest() {
       </a>
       <header className="topbar">
         <div className="topbar-inner">
-          <Link to="/login" aria-label="Receiptly home">
+          <Link to="/" aria-label="Receiptly home">
             <Logo tone="light" />
           </Link>
           <nav className="nav nav-always" aria-label="Account">
@@ -136,14 +146,14 @@ export default function Guest() {
       </header>
       <main className="container" id="main">
         <p className="notice">
-          <strong>Guest mode.</strong> Nothing is saved on our servers, so download each receipt when it is ready.
+          <strong>Guest mode.</strong> Nothing is saved on our servers, so download each document when it is ready.
           Your business details are remembered on this device only.
         </p>
 
         {step === 'business' && (
           <div className="card narrow">
             <h1>Your business</h1>
-            <p className="lede">These details print on the receipt.</p>
+            <p className="lede">These details print on every document.</p>
             <BusinessForm
               mode="guest"
               initial={{ ...(profile?.fields || {}), logoDataUrl: profile?.logoDataUrl }}
@@ -158,19 +168,36 @@ export default function Guest() {
         {step === 'receipt' && profile && (
           <>
             <p className="guest-who">
-              Receipts from <strong>{profile.fields.businessName}</strong>{' '}
+              Documents from <strong>{profile.fields.businessName}</strong>{' '}
               <button type="button" className="link-btn" onClick={() => setStep('business')}>
                 Edit business details
               </button>
             </p>
+            <div className="chips" role="group" aria-label="Document type">
+              {DOC_TYPE_KEYS.map((k) => (
+                <button
+                  key={k}
+                  type="button"
+                  className={`chip${docType === k ? ' is-on' : ''}`}
+                  aria-pressed={docType === k}
+                  onClick={() => {
+                    setDocType(k);
+                    setError('');
+                  }}
+                >
+                  {DOC_TYPES[k].label}
+                </button>
+              ))}
+            </div>
             <ReceiptForm
-              key={formKey}
+              key={`${formKey}-${docType}`}
+              docType={docType}
               currency={profile.fields.currency || 'NGN'}
-              heading="Write a receipt"
+              heading={`Write ${/^[aeiou]/.test(DOC_TYPES[docType].noun) ? 'an' : 'a'} ${DOC_TYPES[docType].noun}`}
               onSubmit={createReceipt}
               busy={busy}
               error={error}
-              submitLabel="Create receipt"
+              submitLabel={`Create ${DOC_TYPES[docType].noun}`}
             />
           </>
         )}
@@ -186,31 +213,39 @@ export default function Guest() {
             }}
           />
         )}
+        <PoweredBy className="page-powered" />
       </main>
     </>
   );
 }
 
 function GuestResult({ result, profile, onAnother }) {
-  const [msg, setMsg] = useState('');
+  const toast = useToast();
   const { fields } = profile;
-  const filename = `Receipt-${result.receiptNumber}.pdf`;
+  const T = DOC_TYPES[result.docType || 'receipt'];
+  const filename = `${T.label}-${result.receiptNumber}.pdf`;
   const total = formatMoney(result.total, fields.currency || 'NGN');
   const phone = normalizePhone(result.customerPhone, fields.country);
-  const text = `Hello ${result.customerName},\n\nThank you for your purchase from ${fields.businessName}. Your receipt ${result.receiptNumber} for ${total} is attached.`;
+  const text = fileMessage({
+    businessName: fields.businessName,
+    docType: result.docType || 'receipt',
+    number: result.receiptNumber,
+    customerName: result.customerName,
+    total,
+    dueDate: result.dueDate,
+  });
   const waUrl = `https://wa.me/${phone || ''}?text=${encodeURIComponent(text)}`;
 
   const fileShare = canShareFiles();
 
   async function sendPdf() {
-    setMsg('');
     const tab = fileShare ? null : window.open('', '_blank');
     try {
       const out = await sharePdfFile({ blob: result.blob, filename, text, fallbackUrl: waUrl, tab });
-      if (out === 'downloaded') setMsg('PDF downloaded. In the WhatsApp chat that opened, tap the paperclip and attach it.');
+      if (out === 'downloaded') toast.info('PDF downloaded. In the WhatsApp chat that opened, tap the paperclip and attach it.');
     } catch {
       tab?.close();
-      setMsg('Could not send the PDF. Download it and attach it in WhatsApp instead.');
+      toast.error('Could not send the PDF. Download it and attach it in WhatsApp instead.');
     }
   }
 
@@ -228,7 +263,7 @@ function GuestResult({ result, profile, onAnother }) {
             <Icon name="download" /> Download PDF
           </a>
           <button type="button" className="btn btn-secondary" onClick={onAnother}>
-            <Icon name="plus" /> New receipt
+            <Icon name="plus" /> New document
           </button>
         </div>
       </div>
@@ -246,21 +281,20 @@ function GuestResult({ result, profile, onAnother }) {
             : 'The PDF downloads and WhatsApp opens. Tap the paperclip, choose Document and pick the PDF. '}
           {!phone && 'No valid phone number was entered, so WhatsApp will ask you to pick the contact.'}
         </p>
-        {msg && <p className="success" role="status">{msg}</p>}
       </section>
 
       <section className="card upsell">
-        <h2>Want to keep your receipts?</h2>
+        <h2>Want to keep your documents?</h2>
         <p>
-          A free account saves every receipt, lets you send one again any time from your list, and shares it with a
-          private link.
+          An account saves every receipt, invoice and quotation, lets you send one again any time from your list, and
+          shares it with a private link.
         </p>
         <Link to="/register" className="btn">
-          Create a free account
+          Create an account
         </Link>
       </section>
 
-      <iframe title="Receipt PDF" src={result.url} className="pdf-frame" />
+      <iframe title={`${T.label} PDF`} src={result.url} className="pdf-frame" />
     </>
   );
 }

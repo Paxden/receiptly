@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { THEME_KEYS } from '../utils/docTypes.js';
 
 const businessSchema = new mongoose.Schema(
   {
@@ -16,6 +17,11 @@ const businessSchema = new mongoose.Schema(
     currency: { type: String, default: 'NGN' },
     receiptPrefix: { type: String, default: 'RCT', uppercase: true, maxlength: 6 },
     receiptCounter: { type: Number, default: 0 },
+    invoicePrefix: { type: String, default: 'INV', uppercase: true, maxlength: 6 },
+    invoiceCounter: { type: Number, default: 0 },
+    quotationPrefix: { type: String, default: 'QUO', uppercase: true, maxlength: 6 },
+    quotationCounter: { type: Number, default: 0 },
+    theme: { type: String, enum: THEME_KEYS, default: 'classic' },
     logoData: { type: Buffer, select: false },
     logoType: { type: String },
     // password reset: only a hash of the emailed token is stored

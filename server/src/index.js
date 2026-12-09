@@ -15,7 +15,8 @@ if (process.env.NODE_ENV === 'production' && /replace-with|change-me|secret$/i.t
 }
 
 try {
-  await mongoose.connect(mongoUri, { serverSelectionTimeoutMS: 10000 });
+  // a small pool is plenty for one small server and stays inside Atlas free-tier connection limits
+  await mongoose.connect(mongoUri, { serverSelectionTimeoutMS: 10000, maxPoolSize: Number(process.env.DB_POOL_SIZE || 10), minPoolSize: 1 });
   console.log('MongoDB connected');
 } catch (err) {
   console.error('Could not connect to MongoDB:', err.message);

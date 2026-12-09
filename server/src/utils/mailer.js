@@ -1,6 +1,7 @@
 import nodemailer from 'nodemailer';
 import { HttpError } from '../middleware/errors.js';
 import { formatMoney } from './money.js';
+import { docConfig, pdfFilename } from './docTypes.js';
 
 // Three ways to send, chosen by which settings exist (first match wins):
 //  0. Gmail API (GMAIL_CLIENT_ID + GMAIL_CLIENT_SECRET + GMAIL_REFRESH_TOKEN + GMAIL_USER): HTTPS only,
@@ -37,14 +38,17 @@ const escapeHtml = (s) =>
 function buildMessage({ business, receipt }) {
   const total = formatMoney(receipt.total, receipt.currency);
   const name = business.businessName;
+  const { label, noun } = docConfig(receipt);
+  const lead = label === 'Receipt' ? 'Thank you for your purchase. ' : '';
+  const line = `${lead}Your ${noun} ${receipt.receiptNumber} for ${total} is attached as a PDF.`;
   return {
     name,
-    subject: `Your receipt ${receipt.receiptNumber} from ${name}`,
-    text: `Hello ${receipt.customerName},\n\nThank you for your purchase. Your receipt ${receipt.receiptNumber} for ${total} is attached as a PDF.\n\n${name}`,
+    subject: `Your ${noun} ${receipt.receiptNumber} from ${name}`,
+    text: `Hello ${receipt.customerName},\n\n${line}\n\n${name}`,
     html: `<p>Hello ${escapeHtml(receipt.customerName)},</p>
-<p>Thank you for your purchase. Your receipt <strong>${escapeHtml(receipt.receiptNumber)}</strong> for <strong>${escapeHtml(total)}</strong> is attached as a PDF.</p>
+<p>${lead}Your ${noun} <strong>${escapeHtml(receipt.receiptNumber)}</strong> for <strong>${escapeHtml(total)}</strong> is attached as a PDF.</p>
 <p>${escapeHtml(name)}</p>`,
-    filename: `Receipt-${receipt.receiptNumber}.pdf`,
+    filename: pdfFilename(receipt),
   };
 }
 

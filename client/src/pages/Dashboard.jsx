@@ -1,9 +1,12 @@
-import { useEffect, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import Icon from '../components/Icon.jsx';
 import { canShareFiles, sharePdfFile } from '../shareReceipt.js';
 import api, { errorMessage } from '../api.js';
+import { TableSkeleton, Skeleton } from '../components/Skeleton.jsx';
+import { useToast } from '../toast.jsx';
 import { formatDate, formatMoney } from '../money.js';
+import { DOC_TYPES, DOC_TYPE_KEYS, docConfig, pdfName } from '../docTypes.js';
 
 function statusBadge(r) {
   if (r.status === 'void') return <span className="badge bad">Void</span>;
@@ -11,100 +14,183 @@ function statusBadge(r) {
   return <span className="badge">Issued</span>;
 }
 
+
+// One table row. Memoised: the list only re-renders the row whose data or busy state changed.
+const DocRow = memo(function DocRow({ r, busy, onShare, onEmail }) {
+  const noun = docConfig(r).noun;
+  return (
+    <tr>
+      <td>
+        <Link to={`/receipts/${r._id}`}>{r.receiptNumber}</Link>
+        <span className="type-tag">{docConfig(r).label}</span>
+      </td>
+      <td>{formatDate(r.date)}</td>
+      <td>
+        {r.customerName}
+        <span className="status-inline">{statusBadge(r)}</span>
+      </td>
+      <td className="num">{formatMoney(r.total, r.currency)}</td>
+      <td className="col-status">{statusBadge(r)}</td>
+      <td className="row-actions">
+        {r.status !== 'void' && (
+          <>
+            <button
+              type="button"
+              className="icon-btn"
+              title="Send PDF on WhatsApp"
+              aria-label={`Send ${noun} ${r.receiptNumber} PDF on WhatsApp`}
+              disabled={busy}
+              onClick={() => onShare(r)}
+            >
+              <Icon name="share" />
+            </button>
+            {r.customerEmail && (
+              <button
+                type="button"
+                className="icon-btn"
+                title={`Email to ${r.customerEmail}`}
+                aria-label={`Email ${noun} ${r.receiptNumber} to ${r.customerEmail}`}
+                disabled={busy}
+                onClick={() => onEmail(r)}
+              >
+                <Icon name="mail" />
+              </button>
+            )}
+          </>
+        )}
+      </td>
+    </tr>
+  );
+});
+
 export default function Dashboard() {
+  const toast = useToast();
   const [stats, setStats] = useState(null);
   const [data, setData] = useState({ receipts: [], total: 0, pages: 1 });
   const [q, setQ] = useState('');
   const [page, setPage] = useState(1);
+  const [type, setType] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
   const [busyId, setBusyId] = useState(null);
+  const busyRef = useRef(false); // one share or email at a time, even on a fast double tap
 
+  // totals and the list load at the same time; each request is cancelled if the page changes first
   useEffect(() => {
+    const ctrl = new AbortController();
     api
-      .get('/receipts/stats')
+      .get('/receipts/stats', { signal: ctrl.signal })
       .then((res) => setStats(res.data))
       .catch(() => {});
+    return () => ctrl.abort();
   }, []);
 
   useEffect(() => {
+    const ctrl = new AbortController();
     const timer = setTimeout(
       () => {
         setLoading(true);
         api
-          .get('/receipts', { params: { q, page } })
+          .get('/receipts', { params: { q, page, type }, signal: ctrl.signal })
           .then((res) => {
             setData(res.data);
             setError('');
+            setLoading(false);
           })
-          .catch((err) => setError(errorMessage(err)))
-          .finally(() => setLoading(false));
+          .catch((err) => {
+            if (ctrl.signal.aborted) return; // a newer search replaced this one
+            setError(errorMessage(err));
+            setLoading(false);
+          });
       },
-      q ? 300 : 0,
+      q ? 300 : 0, // wait for a pause in typing before searching
     );
-    return () => clearTimeout(timer);
-  }, [q, page]);
+    return () => {
+      clearTimeout(timer);
+      ctrl.abort();
+    };
+  }, [q, page, type]);
 
-  const patch = (id, fields) =>
-    setData((d) => ({ ...d, receipts: d.receipts.map((r) => (r._id === id ? { ...r, ...fields } : r)) }));
+  const patch = useCallback(
+    (id, fields) => setData((d) => ({ ...d, receipts: d.receipts.map((r) => (r._id === id ? { ...r, ...fields } : r)) })),
+    [],
+  );
 
   // Send the PDF from the list. Phones get the share sheet with the file attached; computers get the PDF
   // downloaded and WhatsApp opened at the customer's chat. The fallback tab is opened inside the tap.
-  async function shareWhatsApp(r) {
-    const tab = canShareFiles() ? null : window.open('', '_blank');
-    setBusyId(r._id);
-    setError('');
-    setNotice('');
-    try {
-      const [{ data: share }, pdf] = await Promise.all([
-        api.get(`/receipts/${r._id}/share`),
-        api.get(`/receipts/${r._id}/pdf`, { responseType: 'blob' }),
-      ]);
-      const result = await sharePdfFile({
-        blob: pdf.data,
-        filename: `Receipt-${r.receiptNumber}.pdf`,
-        text: share.fileMessage,
-        fallbackUrl: share.fileWhatsappUrl,
-        tab,
-      });
-      if (result !== 'cancelled') {
-        const res = await api.post(`/receipts/${r._id}/shared`);
-        patch(r._id, { sharedAt: res.data.receipt.sharedAt });
+  const shareWhatsApp = useCallback(
+    async (r) => {
+      if (busyRef.current) return;
+      busyRef.current = true;
+      const tab = canShareFiles() ? null : window.open('', '_blank');
+      setBusyId(r._id);
+      try {
+        const [{ data: share }, pdf] = await Promise.all([
+          api.get(`/receipts/${r._id}/share`),
+          api.get(`/receipts/${r._id}/pdf`, { responseType: 'blob' }),
+        ]);
+        const result = await sharePdfFile({
+          blob: pdf.data,
+          filename: pdfName(r),
+          text: share.fileMessage,
+          fallbackUrl: share.fileWhatsappUrl,
+          tab,
+        });
+        if (result !== 'cancelled') {
+          patch(r._id, { sharedAt: new Date().toISOString() }); // show "Shared" now, tell the server in the background
+          api.post(`/receipts/${r._id}/shared`).catch(() => {});
+        }
+        if (result === 'downloaded') toast.info('PDF downloaded. In the WhatsApp chat that opened, tap the paperclip and attach it.');
+      } catch (err) {
+        tab?.close();
+        toast.error(errorMessage(err));
+      } finally {
+        busyRef.current = false;
+        setBusyId(null);
       }
-      if (result === 'downloaded') setNotice('PDF downloaded. In the WhatsApp chat that opened, tap the paperclip and attach it.');
-    } catch (err) {
-      tab?.close();
-      setError(errorMessage(err));
-    } finally {
-      setBusyId(null);
-    }
-  }
+    },
+    [patch, toast],
+  );
 
-  async function emailReceipt(r) {
-    setBusyId(r._id);
-    setError('');
-    setNotice('');
-    try {
-      const { data: res } = await api.post(`/receipts/${r._id}/send`);
-      patch(r._id, { emailedAt: res.receipt.emailedAt, emailedTo: res.receipt.emailedTo });
-      setNotice(res.message);
-    } catch (err) {
-      setError(errorMessage(err));
-    } finally {
-      setBusyId(null);
-    }
-  }
+  const emailReceipt = useCallback(
+    async (r) => {
+      if (busyRef.current) return;
+      busyRef.current = true;
+      setBusyId(r._id);
+      try {
+        const { data: res } = await api.post(`/receipts/${r._id}/send`);
+        patch(r._id, { emailedAt: res.receipt.emailedAt, emailedTo: res.receipt.emailedTo });
+        toast.success(res.message);
+      } catch (err) {
+        toast.error(errorMessage(err));
+      } finally {
+        busyRef.current = false;
+        setBusyId(null);
+      }
+    },
+    [patch, toast],
+  );
 
   return (
     <>
       <div className="page-head">
-        <h1>Receipts</h1>
-        <Link to="/receipts/new" className="btn">
-          <Icon name="plus" /> New receipt
+        <h1>Documents</h1>
+        <Link to="/documents/new" className="btn">
+          <Icon name="plus" /> New document
         </Link>
       </div>
 
+      {!stats && (
+        <div className="stats" aria-hidden="true">
+          {[0, 1].map((i) => (
+            <div key={i} className="card stat stat-skeleton">
+              <Skeleton width="40%" height={14} />
+              <Skeleton width="60%" height={28} />
+              <Skeleton width="30%" height={14} />
+            </div>
+          ))}
+        </div>
+      )}
       {stats && (
         <div className="stats">
           <div className="card stat">
@@ -121,11 +207,27 @@ export default function Dashboard() {
       )}
 
       <div className="card">
+        <div className="chips" role="group" aria-label="Filter by type">
+          {[['', 'All'], ...DOC_TYPE_KEYS.map((k) => [k, DOC_TYPES[k].plural])].map(([key, label]) => (
+            <button
+              key={key || 'all'}
+              type="button"
+              className={`chip${type === key ? ' is-on' : ''}`}
+              aria-pressed={type === key}
+              onClick={() => {
+                setType(key);
+                setPage(1);
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
         <div className="search-box">
         <Icon name="search" className="search-icon" />
         <input
           className="search"
-          placeholder="Search by customer, email or receipt number"
+          placeholder="Search by customer, email or number"
           value={q}
           onChange={(e) => {
             setQ(e.target.value);
@@ -134,18 +236,18 @@ export default function Dashboard() {
         />
         </div>
         {error && <p className="error" role="alert">{error}</p>}
-        {notice && <p className="success" role="status">{notice}</p>}
+        {loading && data.receipts.length === 0 && <TableSkeleton />}
         {!loading && data.receipts.length === 0 && !error && (
           <p className="muted center pad">
-            {q ? 'No receipts match your search.' : 'No receipts yet. Create your first one.'}
+            {q || type ? 'Nothing matches your search.' : 'No documents yet. Create your first one.'}
           </p>
         )}
         {data.receipts.length > 0 && (
-          <div className="table-wrap">
+          <div className={`table-wrap${loading ? ' is-loading' : ''}`}>
             <table className="table">
               <thead>
                 <tr>
-                  <th>Receipt</th>
+                  <th>Number</th>
                   <th>Date</th>
                   <th>Customer</th>
                   <th className="num">Total</th>
@@ -157,46 +259,7 @@ export default function Dashboard() {
               </thead>
               <tbody>
                 {data.receipts.map((r) => (
-                  <tr key={r._id}>
-                    <td>
-                      <Link to={`/receipts/${r._id}`}>{r.receiptNumber}</Link>
-                    </td>
-                    <td>{formatDate(r.date)}</td>
-                    <td>
-                      {r.customerName}
-                      <span className="status-inline">{statusBadge(r)}</span>
-                    </td>
-                    <td className="num">{formatMoney(r.total, r.currency)}</td>
-                    <td className="col-status">{statusBadge(r)}</td>
-                    <td className="row-actions">
-                      {r.status !== 'void' && (
-                        <>
-                          <button
-                            type="button"
-                            className="icon-btn"
-                            title="Send PDF on WhatsApp"
-                            aria-label={`Send receipt ${r.receiptNumber} PDF on WhatsApp`}
-                            disabled={busyId === r._id}
-                            onClick={() => shareWhatsApp(r)}
-                          >
-                            <Icon name="share" />
-                          </button>
-                          {r.customerEmail && (
-                            <button
-                              type="button"
-                              className="icon-btn"
-                              title={`Email to ${r.customerEmail}`}
-                              aria-label={`Email receipt ${r.receiptNumber} to ${r.customerEmail}`}
-                              disabled={busyId === r._id}
-                              onClick={() => emailReceipt(r)}
-                            >
-                              <Icon name="mail" />
-                            </button>
-                          )}
-                        </>
-                      )}
-                    </td>
-                  </tr>
+                  <DocRow key={r._id} r={r} busy={busyId === r._id} onShare={shareWhatsApp} onEmail={emailReceipt} />
                 ))}
               </tbody>
             </table>

@@ -1,5 +1,6 @@
 import { HttpError } from '../middleware/errors.js';
 import { detectImageType } from '../middleware/upload.js';
+import { THEME_KEYS } from './docTypes.js';
 
 export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export const CURRENCIES = ['NGN', 'USD', 'GBP', 'EUR', 'GHS', 'KES', 'ZAR'];
@@ -8,7 +9,8 @@ export const clean = (v) => String(v ?? '').trim();
 
 export function pickProfileFields(body) {
   const currency = clean(body.currency).toUpperCase();
-  const prefix = clean(body.receiptPrefix).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+  const prefixOf = (v, fallback) => clean(v).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6) || fallback;
+  const theme = clean(body.theme).toLowerCase();
   return {
     ownerName: clean(body.ownerName).slice(0, 120),
     phone: clean(body.phone).slice(0, 40),
@@ -19,7 +21,10 @@ export function pickProfileFields(body) {
     taxId: clean(body.taxId).slice(0, 60),
     footerNote: clean(body.footerNote).slice(0, 300),
     currency: CURRENCIES.includes(currency) ? currency : 'NGN',
-    receiptPrefix: prefix || 'RCT',
+    receiptPrefix: prefixOf(body.receiptPrefix, 'RCT'),
+    invoicePrefix: prefixOf(body.invoicePrefix, 'INV'),
+    quotationPrefix: prefixOf(body.quotationPrefix, 'QUO'),
+    theme: THEME_KEYS.includes(theme) ? theme : 'classic',
   };
 }
 
@@ -46,6 +51,9 @@ export function toPublicBusiness(b) {
     footerNote: b.footerNote,
     currency: b.currency,
     receiptPrefix: b.receiptPrefix,
+    invoicePrefix: b.invoicePrefix || 'INV',
+    quotationPrefix: b.quotationPrefix || 'QUO',
+    theme: THEME_KEYS.includes(b.theme) ? b.theme : 'classic',
     hasLogo: Boolean(b.logoType),
   };
   if (b.logoData && b.logoType) {

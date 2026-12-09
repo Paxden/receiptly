@@ -5,6 +5,7 @@ import { EMAIL_RE, clean, pickProfileFields, readLogo } from '../utils/businessI
 import { computeTotals } from '../utils/money.js';
 import { parseReceiptInput } from '../utils/receiptInput.js';
 import { buildReceiptPdf } from '../utils/pdf.js';
+import { pdfFilename, prefixFor } from '../utils/docTypes.js';
 
 // Guest mode: no account, nothing is stored. Business details + receipt come in, a PDF goes straight back.
 const router = Router();
@@ -30,7 +31,7 @@ router.post('/receipt', uploadLogo, async (req, res) => {
   const logo = readLogo(req.file);
   const receiptNumber =
     clean(body.receiptNumber).replace(/[^A-Za-z0-9-]/g, '').slice(0, 24) ||
-    `${profile.receiptPrefix}-${Date.now().toString(36).toUpperCase()}`;
+    `${prefixFor(profile, input.docType)}-${Date.now().toString(36).toUpperCase()}`;
 
   const pdf = await buildReceiptPdf({
     business: { ...profile, businessName, email, ...(logo || {}) },
@@ -40,7 +41,7 @@ router.post('/receipt', uploadLogo, async (req, res) => {
   res.set({
     'Content-Type': 'application/pdf',
     'Content-Length': pdf.length,
-    'Content-Disposition': `inline; filename="Receipt-${receiptNumber}.pdf"`,
+    'Content-Disposition': `inline; filename="${pdfFilename({ docType: input.docType, receiptNumber })}"`,
     'Cache-Control': 'no-store',
   });
   res.send(pdf);

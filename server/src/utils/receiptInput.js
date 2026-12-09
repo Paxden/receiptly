@@ -1,9 +1,13 @@
 import { HttpError } from '../middleware/errors.js';
 import { PAYMENT_METHODS } from '../models/Receipt.js';
 import { EMAIL_RE, clean } from './businessInput.js';
+import { DOC_TYPE_KEYS } from './docTypes.js';
 
 export function parseReceiptInput(body = {}) {
   const errors = [];
+
+  const docType = clean(body.docType).toLowerCase() || 'receipt';
+  if (!DOC_TYPE_KEYS.includes(docType)) errors.push('Document type is not valid');
 
   const customerName = clean(body.customerName).slice(0, 120);
   if (!customerName) errors.push('Customer name is required');
@@ -20,6 +24,7 @@ export function parseReceiptInput(body = {}) {
       description: clean(i?.description).slice(0, 200),
       quantity: Number(i?.quantity),
       unitPrice: Number(i?.unitPrice),
+      unit: clean(i?.unit).slice(0, 20),
     };
     if (!item.description) errors.push(`Item ${idx + 1}: description is required`);
     if (!(item.quantity > 0)) errors.push(`Item ${idx + 1}: quantity must be greater than 0`);
@@ -39,9 +44,17 @@ export function parseReceiptInput(body = {}) {
   const date = body.date ? new Date(body.date) : new Date();
   if (Number.isNaN(date.getTime())) errors.push('Date is not valid');
 
+  // optional: invoice due date / quotation valid-until
+  let dueDate;
+  if (clean(body.dueDate)) {
+    dueDate = new Date(body.dueDate);
+    if (Number.isNaN(dueDate.getTime())) errors.push('Due date is not valid');
+  }
+
   if (errors.length) throw new HttpError(400, errors[0], errors);
 
   return {
+    docType,
     customerName,
     customerEmail,
     customerPhone: clean(body.customerPhone).slice(0, 40),
@@ -51,5 +64,6 @@ export function parseReceiptInput(body = {}) {
     paymentMethod,
     notes: clean(body.notes).slice(0, 500),
     date,
+    ...(docType !== 'receipt' && dueDate ? { dueDate } : {}),
   };
 }

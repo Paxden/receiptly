@@ -143,3 +143,27 @@ In production mode the server also serves `client/dist` (with long-lived caching
 ## Ideas for next steps
 
 Customer address book, PDF templates/colours per business, staff accounts, password reset by email, subscription plans, CSV export for accountants.
+
+## Documents and styles
+
+- Receipts, invoices and quotations share one list. Each type has its own number sequence and prefix (Settings).
+- Invoices have a due date and quotations a "valid until" date. Only receipts count towards the dashboard totals.
+- Three PDF styles (Classic, Modern, Minimal) are picked in Settings and applied to every document.
+- Older receipts have no `docType` and are treated as receipts. No migration is needed.
+- The landing page is the public `/` route; signed-in owners are sent to `/documents`.
+- "Powered by Quanby Nig Ltd" appears in the app, on the landing page and at the foot of every PDF.
+
+## Speed notes
+
+Done: skeleton screens, request cancelling and double-tap guards, debounced search, paginated and column-limited
+list queries (`select` + `lean`), indexes for the list and totals, Mongo pool size (`DB_POOL_SIZE`), gzip and
+Brotli (`compression`), long-lived cache headers for hashed assets (Express and `client/vercel.json`), page-level
+code splitting, memoised list rows, lazy PDF preview, self-hosted variable fonts, timeouts on every email call,
+slow-request log (`SLOW_REQUEST_MS`, default 800 ms), optimistic "Shared" badge, toasts for action results.
+
+Not needed yet: Redis cache and background queue (no hot reads, email is user-triggered), virtual lists (pages are
+15 rows), streaming (no AI output), third-party scripts (none), load balancing (the API is stateless apart from the
+in-memory rate limiter, so add Redis for that before running several instances).
+
+Do on the hosts: put the Render service in the same region as the Atlas cluster, keep the API warm if cold starts
+matter, and turn on Vercel Speed Insights for real-user numbers.
