@@ -10,6 +10,9 @@ const itemSchema = new mongoose.Schema(
     unit: { type: String, trim: true, maxlength: 20 },
     quantity: { type: Number, required: true, min: 0.0001 },
     unitPrice: { type: Number, required: true, min: 0 },
+    // gold items: quantity is the weight in grams, unitPrice = karat x rate
+    karat: Number,
+    rate: Number,
   },
   { _id: false },
 );
@@ -26,6 +29,9 @@ const receiptSchema = new mongoose.Schema(
     customerName: { type: String, required: true, trim: true, maxlength: 120 },
     customerEmail: { type: String, trim: true, lowercase: true },
     customerPhone: { type: String, trim: true, maxlength: 40 },
+    customerCompany: { type: String, trim: true, maxlength: 120 },
+    customerAddress: { type: String, trim: true, maxlength: 200 },
+    itemMode: { type: String, enum: ['standard', 'gold'], default: 'standard' },
     items: { type: [itemSchema], validate: (v) => v.length > 0 },
     subtotal: { type: Number, required: true },
     discount: { type: Number, default: 0 },

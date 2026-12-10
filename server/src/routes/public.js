@@ -20,7 +20,7 @@ export async function servePublicPdf(req, res) {
   const receipt = await Receipt.findOne({ shareToken: token }).select('+signatureData');
   if (!receipt) throw new HttpError(404, 'Document not found');
 
-  const business = await Business.findById(receipt.business).select('+logoData');
+  const business = await Business.findById(receipt.business).select('+logoData +signatureData');
   const pdf = await buildReceiptPdf({ business, receipt });
 
   res.set({
