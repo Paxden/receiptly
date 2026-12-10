@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { Router } from 'express';
 import Business from '../models/Business.js';
 import Receipt from '../models/Receipt.js';
-import { requireAuth } from '../middleware/auth.js';
+import { requireAuth, requireBusiness } from '../middleware/auth.js';
 import { HttpError } from '../middleware/errors.js';
 import { computeTotals } from '../utils/money.js';
 import { parseReceiptInput } from '../utils/receiptInput.js';
@@ -15,7 +15,7 @@ import { appBaseUrl } from '../utils/resetToken.js';
 import { DOC_TYPES, docConfig, formatNumber, pdfFilename, prefixFor } from '../utils/docTypes.js';
 
 const router = Router();
-router.use(requireAuth);
+router.use(requireAuth, requireBusiness);
 
 async function findOwned(req, { withSignature = false } = {}) {
   const query = Receipt.findOne({ _id: req.params.id, business: req.business._id });
@@ -103,7 +103,7 @@ router.get('/:id', async (req, res) => {
 
 router.get('/:id/pdf', async (req, res) => {
   const receipt = await findOwned(req, { withSignature: true });
-  const business = await Business.findById(req.business._id).select('+logoData');
+  const business = await Business.findById(req.business._id).select('+logoData +signatureData');
   const pdf = await buildReceiptPdf({ business, receipt });
 
   res.set({
@@ -174,7 +174,7 @@ router.post('/:id/send', async (req, res) => {
     throw new HttpError(503, 'Email sending is not set up on the server yet. Download the PDF and send it yourself.');
   }
 
-  const business = await Business.findById(req.business._id).select('+logoData');
+  const business = await Business.findById(req.business._id).select('+logoData +signatureData');
   const pdf = await buildReceiptPdf({ business, receipt });
   await sendReceiptEmail({ to, business, receipt, pdf });
 
