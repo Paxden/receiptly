@@ -312,6 +312,10 @@ export default function ReceiptForm({ docType = 'receipt', itemMode = 'standard'
             Discount ({currency})
             <input type="number" min="0" step="any" value={form.discount} onChange={set('discount')} />
           </label>
+          <label>
+            Tax rate (%)
+            <input type="number" min="0" max="100" step="any" value={form.taxRate} onChange={set('taxRate')} />
+          </label>
           <label className="span-2">
             Notes (optional)
             <textarea rows={2} maxLength={500} value={form.notes} onChange={set('notes')} />
@@ -334,6 +338,12 @@ export default function ReceiptForm({ docType = 'receipt', itemMode = 'standard'
           <div>
             <span>Discount</span>
             <span>-{formatMoney(totals.discount, currency)}</span>
+          </div>
+        )}
+        {totals.tax > 0 && (
+          <div>
+            <span>Tax ({Number(form.taxRate)}%)</span>
+            <span>{formatMoney(totals.tax, currency)}</span>
           </div>
         )}
         <div className="grand">
