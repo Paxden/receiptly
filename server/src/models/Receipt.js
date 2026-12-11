@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { DOC_TYPE_KEYS } from '../utils/docTypes.js';
+import { DOC_TYPE_KEYS, LEGACY_DOC_TYPE_KEYS } from '../utils/docTypes.js';
 
 export const PAYMENT_METHODS = ['Cash', 'Bank Transfer', 'POS', 'Card', 'Cheque', 'Other'];
 
@@ -10,6 +10,9 @@ const itemSchema = new mongoose.Schema(
     unit: { type: String, trim: true, maxlength: 20 },
     quantity: { type: Number, required: true, min: 0.0001 },
     unitPrice: { type: Number, required: true, min: 0 },
+    // gold items: quantity is the weight in grams, unitPrice = karat x rate
+    karat: Number,
+    rate: Number,
   },
   { _id: false },
 );
@@ -17,18 +20,22 @@ const itemSchema = new mongoose.Schema(
 const receiptSchema = new mongoose.Schema(
   {
     business: { type: mongoose.Schema.Types.ObjectId, ref: 'Business', required: true, index: true },
-    // receipt, invoice or quotation. Records saved before this field existed are receipts.
-    docType: { type: String, enum: DOC_TYPE_KEYS, default: 'receipt' },
+    // receipt or invoice. Records saved before this field existed are receipts.
+    docType: { type: String, enum: [...DOC_TYPE_KEYS, ...LEGACY_DOC_TYPE_KEYS], default: 'receipt' },
     receiptNumber: { type: String, required: true },
     date: { type: Date, default: Date.now },
-    // invoices: payment due date. quotations: valid until.
+    // invoices: payment due date.
     dueDate: Date,
     customerName: { type: String, required: true, trim: true, maxlength: 120 },
     customerEmail: { type: String, trim: true, lowercase: true },
     customerPhone: { type: String, trim: true, maxlength: 40 },
+    customerCompany: { type: String, trim: true, maxlength: 120 },
+    customerAddress: { type: String, trim: true, maxlength: 200 },
+    itemMode: { type: String, enum: ['standard', 'gold'], default: 'standard' },
     items: { type: [itemSchema], validate: (v) => v.length > 0 },
     subtotal: { type: Number, required: true },
     discount: { type: Number, default: 0 },
+    // no tax on new documents; older ones keep theirs
     taxRate: { type: Number, default: 0 },
     tax: { type: Number, default: 0 },
     total: { type: Number, required: true },
@@ -37,6 +44,10 @@ const receiptSchema = new mongoose.Schema(
     notes: { type: String, trim: true, maxlength: 500 },
     status: { type: String, enum: ['issued', 'void'], default: 'issued' },
     voidedAt: Date,
+    // an invoice turned into a receipt once it is paid: the two point at each other
+    convertedTo: { type: mongoose.Schema.Types.ObjectId, ref: 'Receipt' },
+    convertedAt: Date,
+    convertedFrom: { type: mongoose.Schema.Types.ObjectId, ref: 'Receipt' },
     emailedTo: String,
     emailedAt: Date,
     // Random, unguessable token for the public PDF link shared on WhatsApp

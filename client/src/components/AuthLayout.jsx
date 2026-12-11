@@ -58,7 +58,7 @@ export default function AuthLayout({ title, subtitle, children, footer, wide = f
         </Link>
         <div className="auth-pitch">
           <h2>Documents your customers will keep.</h2>
-          <p>Add your logo once. Every receipt, invoice and quotation goes out as a clean PDF with your business name on it.</p>
+          <p>Add your logo once. Every receipt and invoice goes out as a clean PDF with your business name on it.</p>
         </div>
         <Slip />
       </aside>

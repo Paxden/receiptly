@@ -16,6 +16,16 @@ Business owners register with their logo and business details, write receipts fo
 - Search, pagination, monthly / all-time sales on the dashboard
 - Void a receipt instead of deleting it (stays on record, marked VOID, excluded from totals)
 
+## Companies, signature and gold layout
+
+- One account can own up to 10 companies. After sign-up a setup dialog asks for the first company (and offers to add more). Switch company from the top bar; New document asks which company, then the type.
+- Each company has its own logo, drawn owner signature (with name and title), bank details, numbering, PDF theme and item layout. The API for this is `/api/businesses`; the active company is sent as the `X-Business-Id` header.
+- A company set to "Gold and weighed goods" writes items as weight (g) x karat x price per karat, with total weight and a payment details block on the PDF. Customers can have a company and address.
+- Guest mode still works as before (no account, no signature).
+- Receipts and invoices only. Numbers read `ZSR-2026-00001` (receipt prefix) and `ZSI-2026-00001` (invoice prefix): the year is added for you and each count restarts every year. There is no tax on new documents. Quotations and tax saved before this change still open and print.
+- **Convert to receipt** on an invoice makes a receipt with the same customer, items and total (`POST /api/receipts/:id/convert`) and marks the invoice paid.
+- `PDF_CREDIT` in `server/.env` changes the credit line on PDFs; leave it empty to print none.
+
 ## Run it (Windows PowerShell)
 
 Requirements: Node 20+ and MongoDB (local install, or a free MongoDB Atlas connection string).
@@ -96,9 +106,9 @@ client/src
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| POST | `/api/auth/register` | multipart: business fields + optional `logo` |
+| POST | `/api/auth/register` | JSON `{ name, email, password, confirmPassword }`, creates the account only |
 | POST | `/api/auth/login` | JSON `{ email, password }` |
-| GET / PUT | `/api/business/me` | profile (PUT is multipart, `removeLogo=true` to clear) |
+| GET / POST / PUT | `/api/businesses`, `/api/businesses/:id` | companies (multipart, `signature` PNG data URL, `removeSignature`, `removeLogo`) |
 | GET | `/api/receipts` | list (`?q=&page=`) |
 | GET | `/api/receipts/stats` | this month / all-time totals |
 | POST | `/api/receipts` | create |

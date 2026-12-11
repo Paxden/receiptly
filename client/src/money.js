@@ -1,12 +1,10 @@
 // Mirrors server/src/utils/money.js so the live totals match the PDF exactly.
 export const round2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
 
-export function computeTotals(items, { discount = 0, taxRate = 0 } = {}) {
+export function computeTotals(items, { discount = 0 } = {}) {
   const subtotal = round2(items.reduce((sum, i) => sum + (Number(i.quantity) || 0) * (Number(i.unitPrice) || 0), 0));
   const appliedDiscount = Math.min(round2(discount), subtotal);
-  const taxable = subtotal - appliedDiscount;
-  const tax = round2((taxable * taxRate) / 100);
-  return { subtotal, discount: appliedDiscount, tax, total: round2(taxable + tax) };
+  return { subtotal, discount: appliedDiscount, total: round2(subtotal - appliedDiscount) };
 }
 
 export function formatMoney(amount, currency = 'NGN') {
@@ -30,4 +28,12 @@ export function addDaysLocal(n) {
   d.setDate(d.getDate() + n);
   const pad = (x) => String(x).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+// Table cells have little room: past `from` the amount is shortened (704,229,153.10 -> NGN 704.23M).
+// The full figure stays in the document itself and in the cell's tooltip.
+export function formatMoneyShort(amount, currency, from = 1_000_000) {
+  if (Math.abs(amount) < from) return formatMoney(amount, currency);
+  const short = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 2 }).format(amount);
+  return `${currency} ${short}`;
 }

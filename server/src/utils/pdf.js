@@ -31,7 +31,18 @@ const COL = {
   unit: { x: 325, w: 105 },
   amt: { x: 435, w: RIGHT - 435 },
 };
-const POWERED_BY = 'Powered by Quanby Nig Ltd';
+// printed small at the foot of every page; set PDF_CREDIT to a different line, or to an empty value to remove it
+const creditLine = () => (process.env.PDF_CREDIT === undefined ? 'Powered by Quanby Nig Ltd' : process.env.PDF_CREDIT);
+
+// gold table: description | weight | karat | price per karat | total
+const GCOL = {
+  desc: { x: M, w: 175 },
+  weight: { x: 228, w: 62 },
+  karat: { x: 294, w: 46 },
+  rate: { x: 344, w: 80 },
+  amt: { x: 428, w: RIGHT - 428 },
+};
+const num = (n, d = 2) => Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
 
 // Dates are stored as UTC midnight of the chosen day, so format in UTC
 // to print the same day the business owner picked, whatever the server's timezone.
@@ -39,7 +50,7 @@ const formatDate = (d) =>
   new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' });
 
 /**
- * Builds the PDF (receipt, invoice or quotation, in the business's chosen theme) and resolves with a Buffer.
+ * Builds the PDF (receipt or invoice, in the business's chosen theme) and resolves with a Buffer.
  * `business` needs the profile fields plus (optionally) `logoData` (Buffer) and `theme`.
  */
 export function buildReceiptPdf({ business, receipt }) {
@@ -63,13 +74,21 @@ export function buildReceiptPdf({ business, receipt }) {
   });
 }
 
-function tableHeader(doc, T, y) {
+function tableHeader(doc, T, y, gold, currency) {
   if (T.headBg) doc.rect(M, y, RIGHT - M, 22).fill(T.headBg);
   doc.font('Helvetica-Bold').fontSize(8).fillColor(T.headText);
-  doc.text('DESCRIPTION', COL.desc.x + 6, y + 7, { width: COL.desc.w });
-  doc.text('QTY', COL.qty.x, y + 7, { width: COL.qty.w, align: 'right' });
-  doc.text('UNIT PRICE', COL.unit.x, y + 7, { width: COL.unit.w, align: 'right' });
-  doc.text('AMOUNT', COL.amt.x, y + 7, { width: COL.amt.w - 6, align: 'right' });
+  if (gold) {
+    doc.text('DESCRIPTION', GCOL.desc.x + 6, y + 7, { width: GCOL.desc.w });
+    doc.text('WEIGHT (G)', GCOL.weight.x, y + 7, { width: GCOL.weight.w, align: 'right' });
+    doc.text('KARAT', GCOL.karat.x, y + 7, { width: GCOL.karat.w, align: 'right' });
+    doc.text('PRICE / KARAT', GCOL.rate.x, y + 7, { width: GCOL.rate.w, align: 'right' });
+    doc.text(`TOTAL (${currency})`, GCOL.amt.x - 20, y + 7, { width: GCOL.amt.w + 14, align: 'right' });
+  } else {
+    doc.text('DESCRIPTION', COL.desc.x + 6, y + 7, { width: COL.desc.w });
+    doc.text('QTY', COL.qty.x, y + 7, { width: COL.qty.w, align: 'right' });
+    doc.text('UNIT PRICE', COL.unit.x, y + 7, { width: COL.unit.w, align: 'right' });
+    doc.text('AMOUNT', COL.amt.x, y + 7, { width: COL.amt.w - 6, align: 'right' });
+  }
   if (!T.headBg) doc.moveTo(M, y + 22).lineTo(RIGHT, y + 22).lineWidth(1).strokeColor(T.ink).stroke();
   return y + 30;
 }
@@ -81,7 +100,7 @@ function detailLines(business) {
     business.phone && `Tel: ${business.phone}`,
     business.email,
     business.website,
-    business.taxId && `Reg / Tax ID: ${business.taxId}`,
+    business.taxId && `RC: ${business.taxId}`,
   ].filter(Boolean);
 }
 
@@ -186,11 +205,11 @@ function render(doc, business, receipt) {
 
   let y = drawHeader(doc, T, cfg, business, receipt);
 
-  // ---- Billed to / payment method (receipts) or due date (invoices, quotations)
+  // ---- Billed to / payment method (receipts) or due date (invoices)
   doc.font('Helvetica-Bold').fontSize(8).fillColor(T.muted).text(cfg.toLabel, M, y);
   doc.font('Helvetica-Bold').fontSize(11).fillColor(T.ink).text(receipt.customerName, M, y + 13, { width: 280 });
   doc.font('Helvetica').fontSize(9).fillColor(T.muted);
-  [receipt.customerEmail, receipt.customerPhone]
+  [receipt.customerCompany, receipt.customerEmail, receipt.customerPhone, receipt.customerAddress]
     .filter(Boolean)
     .forEach((line) => doc.text(line, M, undefined, { width: 280 }));
   const billedBottom = doc.y;
@@ -206,55 +225,96 @@ function render(doc, business, receipt) {
 
   y = Math.max(billedBottom, y + 40) + 22;
 
-  // ---- Items table
-  y = tableHeader(doc, T, y);
+  // ---- Items table (standard: qty x price. gold: weight x karat x price per karat)
+  const gold = receipt.itemMode === 'gold';
+  const descW = (gold ? GCOL.desc.w : COL.desc.w) - 6;
+  y = tableHeader(doc, T, y, gold, receipt.currency);
   let rowNo = 0;
+  let previous = null;
   for (const item of receipt.items) {
+    // gold rows under the same description show it once, like a merged cell
+    const text = gold && previous === item.description ? '' : item.description;
+    previous = item.description;
     doc.font('Helvetica').fontSize(10);
-    const h = Math.max(doc.heightOfString(item.description, { width: COL.desc.w - 6 }), 12);
+    const h = Math.max(text ? doc.heightOfString(text, { width: descW }) : 0, 12);
     if (y + h + 10 > pageBottom()) {
       doc.addPage();
-      y = tableHeader(doc, T, M);
+      y = tableHeader(doc, T, M, gold, receipt.currency);
     }
     if (T.zebra && rowNo % 2 === 1) doc.rect(M, y - 5, RIGHT - M, h + 10).fill(T.zebra);
     doc.font('Helvetica').fontSize(10).fillColor(T.ink);
-    doc.text(item.description, COL.desc.x + 6, y, { width: COL.desc.w - 6 });
-    doc.text(item.unit ? `${item.quantity} ${item.unit}` : String(item.quantity), COL.qty.x, y, { width: COL.qty.w, align: 'right' });
-    doc.text(money(item.unitPrice), COL.unit.x, y, { width: COL.unit.w, align: 'right' });
-    doc.text(money(round2(item.quantity * item.unitPrice)), COL.amt.x, y, { width: COL.amt.w - 6, align: 'right' });
+    if (gold) {
+      doc.text(text, GCOL.desc.x + 6, y, { width: descW });
+      doc.text(num(item.quantity), GCOL.weight.x, y, { width: GCOL.weight.w, align: 'right' });
+      doc.text(num(item.karat), GCOL.karat.x, y, { width: GCOL.karat.w, align: 'right' });
+      doc.text(num(item.rate), GCOL.rate.x, y, { width: GCOL.rate.w, align: 'right' });
+      doc.text(num(item.quantity * item.unitPrice), GCOL.amt.x - 20, y, { width: GCOL.amt.w + 14, align: 'right' });
+    } else {
+      doc.text(item.description, COL.desc.x + 6, y, { width: COL.desc.w - 6 });
+      doc.text(item.unit ? `${item.quantity} ${item.unit}` : String(item.quantity), COL.qty.x, y, { width: COL.qty.w, align: 'right' });
+      doc.text(money(item.unitPrice), COL.unit.x, y, { width: COL.unit.w, align: 'right' });
+      doc.text(money(round2(item.quantity * item.unitPrice)), COL.amt.x, y, { width: COL.amt.w - 6, align: 'right' });
+    }
     y += h + 10;
     if (!T.zebra) doc.moveTo(M, y - 5).lineTo(RIGHT, y - 5).lineWidth(0.5).strokeColor(T.line).stroke();
     rowNo += 1;
   }
 
-  // ---- Totals
-  if (y + 110 > pageBottom()) {
+  // ---- Left column (total weight, payment details) beside the totals on the right
+  if (y + 130 > pageBottom()) {
     doc.addPage();
     y = M;
   }
   y += 8;
+  const blockTop = y;
+
+  let leftY = blockTop;
+  if (gold) {
+    const grams = receipt.items.reduce((sum, i) => sum + Number(i.quantity), 0);
+    doc.font('Helvetica-Bold').fontSize(8).fillColor(T.muted).text('TOTAL WEIGHT', M, leftY);
+    doc.font('Helvetica-Bold').fontSize(12).fillColor(T.ink).text(`${num(grams)} g`, M, leftY + 12);
+    leftY += 38;
+  }
+  const bank = [
+    business.bankName && ['Bank', business.bankName],
+    business.accountNumber && ['Account number', business.accountNumber],
+    business.accountName && ['Account name', business.accountName],
+  ].filter(Boolean);
+  if (bank.length && receipt.docType !== 'receipt') {
+    doc.font('Helvetica-Bold').fontSize(8).fillColor(T.muted).text('PAYMENT DETAILS', M, leftY);
+    leftY += 13;
+    for (const [label, value] of bank) {
+      doc.font('Helvetica').fontSize(9).fillColor(T.muted).text(`${label}: `, M, leftY, { continued: true, width: 250 });
+      doc.font('Helvetica-Bold').fillColor(T.ink).text(value, { width: 250 });
+      leftY = doc.y + 2;
+    }
+  }
+
+  // ---- Totals (right). Values get the full width so a nine-digit total never wraps.
   const rows = [['Subtotal', money(receipt.subtotal)]];
   if (receipt.discount > 0) rows.push(['Discount', `-${money(receipt.discount)}`]);
-  if (receipt.taxRate > 0) rows.push([`Tax (${receipt.taxRate}%)`, money(receipt.tax)]);
+  if (receipt.taxRate > 0) rows.push([`Tax (${receipt.taxRate}%)`, money(receipt.tax)]); // older documents only
+  const BOX_X = 300;
   for (const [label, value] of rows) {
-    doc.font('Helvetica').fontSize(10).fillColor(T.muted).text(label, 330, y, { width: 100, align: 'right' });
-    doc.fillColor(T.ink).text(value, COL.amt.x, y, { width: COL.amt.w - 6, align: 'right' });
+    doc.font('Helvetica').fontSize(10).fillColor(T.muted).text(label, BOX_X, y, { width: 90 });
+    doc.fillColor(T.ink).text(value, 380, y, { width: RIGHT - 380 - 6, align: 'right' });
     y += 18;
   }
   if (T.totalBox) {
-    doc.rect(330, y + 2, RIGHT - 330, 30).fill(T.accent);
+    doc.rect(BOX_X, y + 2, RIGHT - BOX_X, 30).fill(T.accent);
     doc.font('Helvetica-Bold').fontSize(11).fillColor('#ffffff');
-    doc.text(cfg.totalLabel, 340, y + 12, { width: 90 });
-    doc.text(money(receipt.total), 420, y + 12, { width: RIGHT - 420 - 8, align: 'right' });
+    doc.text(cfg.totalLabel, BOX_X + 10, y + 12, { width: 80 });
+    doc.text(money(receipt.total), 380, y + 12, { width: RIGHT - 380 - 8, align: 'right' });
     y += 50;
   } else {
-    doc.moveTo(330, y + 4).lineTo(RIGHT, y + 4).lineWidth(1).strokeColor(T.ink).stroke();
-    doc.font('Helvetica-Bold').fontSize(9).fillColor(T.muted).text(cfg.totalLabel, 330, y + 14, { width: 100 });
-    doc.font('Helvetica-Bold').fontSize(16).fillColor(T.ink);
-    doc.text(money(receipt.total), 400, y + 11, { width: RIGHT - 400, align: 'right' });
-    doc.moveTo(330, y + 36).lineTo(RIGHT, y + 36).lineWidth(1).strokeColor(T.ink).stroke();
+    doc.moveTo(BOX_X, y + 4).lineTo(RIGHT, y + 4).lineWidth(1).strokeColor(T.ink).stroke();
+    doc.font('Helvetica-Bold').fontSize(9).fillColor(T.muted).text(cfg.totalLabel, BOX_X, y + 14, { width: 80 });
+    doc.font('Helvetica-Bold').fontSize(15).fillColor(T.ink);
+    doc.text(money(receipt.total), 380, y + 11, { width: RIGHT - 380, align: 'right' });
+    doc.moveTo(BOX_X, y + 36).lineTo(RIGHT, y + 36).lineWidth(1).strokeColor(T.ink).stroke();
     y += 54;
   }
+  y = Math.max(y, leftY + 6);
 
   // ---- Notes
   if (receipt.notes) {
@@ -269,22 +329,34 @@ function render(doc, business, receipt) {
     y += h + 30;
   }
 
-  // ---- Customer signature (only once the customer has signed)
-  if (receipt.signatureData && receipt.signatureData.length) {
+  // ---- Signatures: the company's authorised signatory (left) and the customer, once they have signed (right)
+  const ownerSig = business.signatureData && business.signatureData.length ? business.signatureData : null;
+  const hasOwner = Boolean(ownerSig || business.ownerName);
+  const hasCustomer = Boolean(receipt.signatureData && receipt.signatureData.length);
+  if (hasOwner || hasCustomer) {
     if (y + 100 > pageBottom()) {
       doc.addPage();
       y = M;
     }
-    doc.font('Helvetica-Bold').fontSize(8).fillColor(T.muted).text(cfg.signLabel, M, y);
-    try {
-      doc.image(receipt.signatureData, M, y + 12, { fit: [190, 56] });
-    } catch {
-      // unreadable image: leave the line empty rather than failing the whole document
+    const block = (x, label, image, name, extra) => {
+      doc.font('Helvetica-Bold').fontSize(8).fillColor(T.muted).text(label, x, y);
+      if (image) {
+        try {
+          doc.image(image, x, y + 12, { fit: [190, 56] });
+        } catch {
+          // unreadable image: leave the line empty rather than failing the whole document
+        }
+      }
+      doc.moveTo(x, y + 72).lineTo(x + 200, y + 72).lineWidth(0.75).strokeColor(T.line).stroke();
+      if (name) doc.font('Helvetica-Bold').fontSize(9).fillColor(T.ink).text(name, x, y + 77, { width: 220 });
+      if (extra) doc.font('Helvetica').fontSize(8).fillColor(T.muted).text(extra, x, undefined, { width: 220 });
+    };
+    if (hasOwner) block(M, 'AUTHORISED SIGNATURE', ownerSig, business.ownerName, business.signatoryTitle);
+    if (hasCustomer) {
+      const when = receipt.signedAt ? formatDate(receipt.signedAt) : '';
+      block(330, cfg.signLabel, receipt.signatureData, receipt.customerName, when);
     }
-    doc.moveTo(M, y + 72).lineTo(M + 200, y + 72).lineWidth(0.75).strokeColor(T.line).stroke();
-    const when = receipt.signedAt ? `  ·  ${formatDate(receipt.signedAt)}` : '';
-    doc.font('Helvetica').fontSize(8).fillColor(T.muted).text(`${receipt.customerName}${when}`, M, y + 77, { width: 260 });
-    y += 100;
+    y += 112;
   }
 
   // ---- Footer
@@ -292,7 +364,9 @@ function render(doc, business, receipt) {
   const footer = business.footerNote || 'Thank you for your business!';
   doc.font('Helvetica').fontSize(9).fillColor(T.muted);
   doc.text(footer, M, doc.page.height - 105, { width: RIGHT - M, align: 'center' });
-  doc.font('Helvetica').fontSize(7.5).fillColor(T.muted).opacity(0.8);
-  doc.text(POWERED_BY, M, doc.page.height - 82, { width: RIGHT - M, align: 'center' });
-  doc.opacity(1);
+  if (creditLine()) {
+    doc.font('Helvetica').fontSize(7.5).fillColor(T.muted).opacity(0.8);
+    doc.text(creditLine(), M, doc.page.height - 82, { width: RIGHT - M, align: 'center' });
+    doc.opacity(1);
+  }
 }

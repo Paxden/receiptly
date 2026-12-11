@@ -28,7 +28,6 @@ test('parseReceiptInput rejects bad input with a 400', () => {
     { ...valid, items: [{ description: 'x', quantity: 0, unitPrice: 10 }] },
     { ...valid, items: [{ description: 'x', quantity: 1, unitPrice: -5 }] },
     { ...valid, items: [{ description: '', quantity: 1, unitPrice: 5 }] },
-    { ...valid, taxRate: 150 },
     { ...valid, paymentMethod: 'Bitcoin' },
     { ...valid, date: 'not a date' },
   ];

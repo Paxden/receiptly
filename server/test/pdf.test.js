@@ -33,13 +33,12 @@ function makeReceipt(itemCount, extra = {}) {
     customerName: 'Ada Obi',
     customerEmail: 'ada@example.com',
     items,
-    taxRate: 7.5,
     discount: 1000,
     currency: 'NGN',
     paymentMethod: 'Cash',
     notes: 'Delivered to the shop.',
     status: 'issued',
-    ...computeTotals(items, { discount: 1000, taxRate: 7.5 }),
+    ...computeTotals(items, { discount: 1000 }),
     ...extra,
   };
 }

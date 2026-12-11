@@ -1,28 +1,31 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useLocation, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import Icon from '../components/Icon.jsx';
 import SignaturePad from '../components/SignaturePad.jsx';
 import api, { errorMessage } from '../api.js';
 import { formatDate, formatMoney } from '../money.js';
 import { canShareFiles, sharePdfFile } from '../shareReceipt.js';
 import { DOC_TYPES, docTypeOf, pdfName } from '../docTypes.js';
+import { PAYMENT_METHODS } from '../paymentMethods.js';
 import { PageSkeleton } from '../components/Skeleton.jsx';
 import { useToast } from '../toast.jsx';
 
 export default function ReceiptView() {
   const { id } = useParams();
   const { state } = useLocation();
+  const navigate = useNavigate();
   const toast = useToast();
   const sendingRef = useRef(false);
   const [receipt, setReceipt] = useState(null);
   const [pdfUrl, setPdfUrl] = useState(null);
   const [pdfBlob, setPdfBlob] = useState(null); // kept ready so sharing can start straight from the tap
   const [share, setShare] = useState(null);
-  const [copied, setCopied] = useState(false);
   const [emailing, setEmailing] = useState(false);
   const [signing, setSigning] = useState(false);
   const [signBusy, setSignBusy] = useState(false);
   const [error, setError] = useState('');
+  const [method, setMethod] = useState('Cash');
+  const [converting, setConverting] = useState(false);
 
   const loadPdf = useCallback(async (signal) => {
     const res = await api.get(`/receipts/${id}/pdf`, { responseType: 'blob', signal });
@@ -113,18 +116,6 @@ export default function ReceiptView() {
     }
   }
 
-  async function copyLink() {
-    try {
-      await navigator.clipboard.writeText(share.url);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-      toast.success('Link copied.');
-      markShared();
-    } catch {
-      toast.error('Could not copy. Long-press the link to copy it instead.');
-    }
-  }
-
   async function sendPdf() {
     if (sendingRef.current) return;
     sendingRef.current = true;
@@ -166,6 +157,19 @@ export default function ReceiptView() {
     }
   }
 
+  async function convertToReceipt() {
+    if (converting) return;
+    setConverting(true);
+    try {
+      const { data } = await api.post(`/receipts/${id}/convert`, { paymentMethod: method });
+      toast.success(`Receipt ${data.receipt.receiptNumber} created.`);
+      navigate(`/receipts/${data.receipt._id}`);
+    } catch (err) {
+      toast.error(errorMessage(err));
+      setConverting(false);
+    }
+  }
+
   const t = DOC_TYPES[docTypeOf(receipt)];
 
   if (!receipt) return error ? <p className="error" role="alert">{error}</p> : <PageSkeleton label="Loading document" />;
@@ -200,6 +204,37 @@ export default function ReceiptView() {
 
       {error && <p className="error" role="alert">{error}</p>}
 
+      {receipt.convertedFrom && (
+        <p className="notice">
+          Made from an invoice. <Link to={`/receipts/${receipt.convertedFrom}`}>View the invoice</Link>
+        </p>
+      )}
+      {receipt.docType === 'invoice' && receipt.convertedTo && (
+        <p className="notice">
+          <span className="badge good">Paid</span> This invoice was converted to a receipt.{' '}
+          <Link to={`/receipts/${receipt.convertedTo}`}>View the receipt</Link>
+        </p>
+      )}
+      {receipt.docType === 'invoice' && receipt.status !== 'void' && !receipt.convertedTo && (
+        <section className="card share-card" aria-labelledby="convert-title">
+          <h2 id="convert-title">Customer has paid?</h2>
+          <p className="hint">Makes a receipt with the same customer, items and total. This invoice is kept and marked paid.</p>
+          <div className="convert-row">
+            <label className="inline-field">
+              <span>Paid by</span>
+              <select value={method} onChange={(e) => setMethod(e.target.value)}>
+                {PAYMENT_METHODS.map((m) => (
+                  <option key={m}>{m}</option>
+                ))}
+              </select>
+            </label>
+            <button type="button" className="btn" onClick={convertToReceipt} disabled={converting}>
+              <Icon name="receipt" /> {converting ? 'Converting…' : 'Convert to receipt'}
+            </button>
+          </div>
+        </section>
+      )}
+
       {receipt.status !== 'void' && (
         <section className="card share-card" aria-labelledby="share-title">
           <h2 id="share-title">Send to {receipt.customerName}</h2>
@@ -220,30 +255,12 @@ export default function ReceiptView() {
             {receipt.sharedAt && ` Last shared ${new Date(receipt.sharedAt).toLocaleString()}.`}
             {receipt.emailedAt && ` Last emailed to ${receipt.emailedTo} on ${new Date(receipt.emailedAt).toLocaleString()}.`}
           </p>
-          <details className="more-ways">
-            <summary>Send a link instead</summary>
-            <div className="actions">
-              <a
-                className="btn btn-secondary"
-                href={share?.whatsappUrl || undefined}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-disabled={!share}
-                onClick={markShared}
-              >
-                <Icon name="share" /> WhatsApp link message
-              </a>
-              <button type="button" className="btn btn-secondary" onClick={copyLink} disabled={!share}>
-                <Icon name={copied ? 'check' : 'copy'} /> {copied ? 'Link copied' : 'Copy link'}
-              </button>
-            </div>
-          </details>
         </section>
       )}
 
       {receipt.status !== 'void' && (
         <section className="card share-card" aria-labelledby="sig-title">
-          <h2 id="sig-title">{receipt.docType === 'quotation' ? 'Customer acceptance' : 'Customer signature'}</h2>
+          <h2 id="sig-title">Customer signature</h2>
           {receipt.signedAt ? (
             <p className="signed-line">
               <Icon name="check" /> Signed {receipt.signedVia === 'link' ? 'by the customer on their phone' : 'on this device'} on{' '}

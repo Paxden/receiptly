@@ -1,8 +1,8 @@
 import { randomBytes } from 'node:crypto';
 import { Router } from 'express';
 import Business from '../models/Business.js';
-import Receipt from '../models/Receipt.js';
-import { requireAuth } from '../middleware/auth.js';
+import Receipt, { PAYMENT_METHODS } from '../models/Receipt.js';
+import { requireAuth, requireBusiness } from '../middleware/auth.js';
 import { HttpError } from '../middleware/errors.js';
 import { computeTotals } from '../utils/money.js';
 import { parseReceiptInput } from '../utils/receiptInput.js';
@@ -15,7 +15,14 @@ import { appBaseUrl } from '../utils/resetToken.js';
 import { DOC_TYPES, docConfig, formatNumber, pdfFilename, prefixFor } from '../utils/docTypes.js';
 
 const router = Router();
-router.use(requireAuth);
+router.use(requireAuth, requireBusiness);
+
+// Atomic counter per company, document type and year => unique, sequential numbers such as ZSR-2026-00001
+async function nextNumber(businessId, docType) {
+  const year = new Date().getFullYear();
+  const business = await Business.findByIdAndUpdate(businessId, { $inc: { [`counters.${docType}${year}`]: 1 } }, { new: true });
+  return { business, receiptNumber: formatNumber(prefixFor(business, docType), year, business.counters[`${docType}${year}`]) };
+}
 
 async function findOwned(req, { withSignature = false } = {}) {
   const query = Receipt.findOne({ _id: req.params.id, business: req.business._id });
@@ -31,7 +38,7 @@ router.get('/stats', async (req, res) => {
   const now = new Date();
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
   const group = { $group: { _id: null, count: { $sum: 1 }, total: { $sum: '$total' } } };
-  // only receipts are money received; invoices and quotations are not counted as income
+  // only receipts are money received; invoices are not counted as income until they are converted to receipts
   const base = { business: req.business._id, status: 'issued', docType: { $nin: ['invoice', 'quotation'] } };
 
   const [all, month] = await Promise.all([
@@ -63,7 +70,7 @@ router.get('/', async (req, res) => {
   const [receipts, total] = await Promise.all([
     // only the columns the list shows; lean() skips building full Mongoose documents
     Receipt.find(filter)
-      .select('docType receiptNumber date dueDate customerName customerEmail total currency status sharedAt emailedAt emailedTo')
+      .select('docType receiptNumber date dueDate customerName customerEmail total currency status sharedAt emailedAt emailedTo convertedTo convertedFrom')
       .sort({ createdAt: -1 })
       .skip((page - 1) * limit)
       .limit(limit)
@@ -78,14 +85,7 @@ router.post('/', async (req, res) => {
   const input = parseReceiptInput(req.body);
   const totals = computeTotals(input.items, input);
 
-  // Atomic counter => unique, sequential numbers per business
-  const cfg = DOC_TYPES[input.docType];
-  const business = await Business.findByIdAndUpdate(
-    req.business._id,
-    { $inc: { [cfg.counterField]: 1 } },
-    { new: true },
-  );
-  const receiptNumber = formatNumber(prefixFor(business, input.docType), business[cfg.counterField]);
+  const { business, receiptNumber } = await nextNumber(req.business._id, input.docType);
 
   const receipt = await Receipt.create({
     business: business._id,
@@ -103,7 +103,7 @@ router.get('/:id', async (req, res) => {
 
 router.get('/:id/pdf', async (req, res) => {
   const receipt = await findOwned(req, { withSignature: true });
-  const business = await Business.findById(req.business._id).select('+logoData');
+  const business = await Business.findById(req.business._id).select('+logoData +signatureData');
   const pdf = await buildReceiptPdf({ business, receipt });
 
   res.set({
@@ -174,7 +174,7 @@ router.post('/:id/send', async (req, res) => {
     throw new HttpError(503, 'Email sending is not set up on the server yet. Download the PDF and send it yourself.');
   }
 
-  const business = await Business.findById(req.business._id).select('+logoData');
+  const business = await Business.findById(req.business._id).select('+logoData +signatureData');
   const pdf = await buildReceiptPdf({ business, receipt });
   await sendReceiptEmail({ to, business, receipt, pdf });
 
@@ -182,6 +182,56 @@ router.post('/:id/send', async (req, res) => {
   receipt.emailedAt = new Date();
   await receipt.save();
   res.json({ message: `${docConfig(receipt).label} sent to ${to}`, receipt });
+});
+
+// A paid invoice becomes a receipt with the same customer, items and total: no retyping.
+// The invoice stays on record, marked as paid, and links to the receipt (and back).
+router.post('/:id/convert', async (req, res) => {
+  const paymentMethod = clean(req.body?.paymentMethod) || 'Cash';
+  if (!PAYMENT_METHODS.includes(paymentMethod)) throw new HttpError(400, 'Payment method is not valid');
+
+  // claim the invoice first so a double tap cannot make two receipts
+  const invoice = await Receipt.findOneAndUpdate(
+    { _id: req.params.id, business: req.business._id, docType: 'invoice', status: 'issued', convertedAt: null },
+    { $set: { convertedAt: new Date() } },
+    { new: true },
+  );
+  if (!invoice) {
+    const found = await findOwned(req); // 404 when it is not this company's
+    if (found.docType !== 'invoice') throw new HttpError(400, 'Only an invoice can be converted');
+    if (found.status === 'void') throw new HttpError(400, 'A void invoice cannot be converted');
+    throw new HttpError(409, 'This invoice was already converted to a receipt');
+  }
+
+  try {
+    const { business, receiptNumber } = await nextNumber(req.business._id, 'receipt');
+    const receipt = await Receipt.create({
+      business: business._id,
+      receiptNumber,
+      docType: 'receipt',
+      currency: invoice.currency,
+      customerName: invoice.customerName,
+      customerEmail: invoice.customerEmail,
+      customerPhone: invoice.customerPhone,
+      customerCompany: invoice.customerCompany,
+      customerAddress: invoice.customerAddress,
+      itemMode: invoice.itemMode,
+      items: invoice.items,
+      subtotal: invoice.subtotal,
+      discount: invoice.discount,
+      total: invoice.total,
+      notes: invoice.notes,
+      paymentMethod,
+      date: new Date(),
+      convertedFrom: invoice._id,
+    });
+    invoice.convertedTo = receipt._id;
+    await invoice.save();
+    res.status(201).json({ receipt, invoice });
+  } catch (err) {
+    await Receipt.updateOne({ _id: invoice._id }, { $unset: { convertedAt: '' } }); // let them try again
+    throw err;
+  }
 });
 
 // Receipts are financial records: void instead of delete.

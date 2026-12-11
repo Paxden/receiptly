@@ -1,7 +1,7 @@
 import test, { after, before, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import bcrypt from 'bcryptjs';
-import Business from '../src/models/Business.js';
+import User from '../src/models/User.js';
 import { createApp } from '../src/app.js';
 import { createResetToken, hashToken } from '../src/utils/resetToken.js';
 
@@ -26,11 +26,11 @@ before(async () => {
   await new Promise((r) => server.once('listening', r));
   base = `http://127.0.0.1:${server.address().port}`;
 
-  Business.findOne = async ({ email }) => (email === 'amaka@example.com' ? { _id: 'b1', email } : null);
-  Business.updateOne = async (_f, update) => {
+  User.findOne = async ({ email }) => (email === 'amaka@example.com' ? { _id: 'b1', email } : null);
+  User.updateOne = async (_f, update) => {
     stored = update.$set;
   };
-  Business.findOneAndUpdate = async (filter, update) => {
+  User.findOneAndUpdate = async (filter, update) => {
     const ok = stored && filter.resetTokenHash === stored.resetTokenHash && stored.resetExpires > filter.resetExpires.$gt;
     if (!ok) return null;
     consumed = update;
@@ -114,12 +114,11 @@ test('reset: a made-up token is rejected', async () => {
 });
 
 test('register: mismatched confirm password is rejected before touching the database', async () => {
-  const fd = new FormData();
-  fd.append('businessName', 'X');
-  fd.append('email', 'x@example.com');
-  fd.append('password', 'longenough1');
-  fd.append('confirmPassword', 'different11');
-  const res = await realFetch(`${base}/api/auth/register`, { method: 'POST', body: fd });
+  const res = await realFetch(`${base}/api/auth/register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'X', email: 'x@example.com', password: 'longenough1', confirmPassword: 'different11' }),
+  });
   assert.equal(res.status, 400);
   assert.match((await res.json()).message, /do not match/);
 });

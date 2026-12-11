@@ -15,7 +15,7 @@ const make = (docType, extra = {}) => ({
   date: new Date('2026-12-01T00:00:00Z'),
   customerName: 'Ngozi',
   items,
-  ...computeTotals(items, { discount: 0, taxRate: 0 }),
+  ...computeTotals(items, { discount: 0 }),
   currency: 'NGN',
   paymentMethod: 'Cash',
   status: 'issued',
@@ -28,12 +28,15 @@ test('records without a docType are receipts', () => {
   assert.equal(docTypeOf({ docType: 'invoice' }), 'invoice');
 });
 
-test('numbering uses the right prefix per type', () => {
-  assert.equal(prefixFor(business, 'receipt'), 'AMK');
-  assert.equal(prefixFor(business, 'invoice'), 'INV');
-  assert.equal(prefixFor({ ...business, quotationPrefix: 'QT' }, 'quotation'), 'QT');
-  assert.equal(formatNumber('INV', 7), 'INV-00007');
-  assert.equal(pdfFilename({ docType: 'quotation', receiptNumber: 'QUO-00002' }), 'Quotation-QUO-00002.pdf');
+test('numbers read PREFIX-YEAR-00001, with a prefix per type', () => {
+  const co = { receiptPrefix: 'ZSR', invoicePrefix: 'ZSI' };
+  assert.equal(prefixFor(co, 'receipt'), 'ZSR');
+  assert.equal(prefixFor(co, 'invoice'), 'ZSI');
+  assert.equal(prefixFor({}, 'receipt'), 'RCT');
+  assert.equal(prefixFor({}, 'invoice'), 'INV');
+  assert.equal(formatNumber('ZSR', 2026, 1), 'ZSR-2026-00001');
+  assert.equal(formatNumber('ZSR', 2027, 123), 'ZSR-2027-00123');
+  assert.equal(pdfFilename({ docType: 'invoice', receiptNumber: 'ZSR-2026-00002' }), 'Invoice-ZSR-2026-00002.pdf');
   assert.equal(pdfFilename({ receiptNumber: 'RCT-1' }), 'Receipt-RCT-1.pdf');
 });
 
@@ -56,10 +59,10 @@ test('parseReceiptInput: docType and due date', () => {
 });
 
 test('profile fields: theme and prefixes are validated', () => {
-  const p = pickProfileFields({ theme: 'MODERN', invoicePrefix: 'bill-1!', quotationPrefix: '' });
+  const p = pickProfileFields({ theme: 'MODERN', receiptPrefix: 'zsr-1!abcdefghij', invoicePrefix: '' });
   assert.equal(p.theme, 'modern');
-  assert.equal(p.invoicePrefix, 'BILL1');
-  assert.equal(p.quotationPrefix, 'QUO');
+  assert.equal(p.receiptPrefix, 'ZSR1ABCDE'); // letters and digits only, at most 9
+  assert.equal(p.invoicePrefix, 'INV');
   assert.equal(pickProfileFields({ theme: 'neon' }).theme, 'classic');
   assert.equal(toPublicBusiness({ _id: 1, businessName: 'x' }).theme, 'classic');
 });
@@ -88,7 +91,6 @@ test('themes produce different PDFs for the same document', async () => {
 
 test('messages match the document type', () => {
   const inv = make('invoice', { dueDate: new Date('2026-12-20T00:00:00Z') });
-  const quo = make('quotation', { dueDate: new Date('2026-12-31T00:00:00Z') });
   const rec = make('receipt');
   const file = (r) => buildFileMessage({ business, receipt: r });
   assert.match(file(rec), /Thank you for your purchase/);
@@ -96,21 +98,32 @@ test('messages match the document type', () => {
   assert.match(file(inv), /invoice INV-00001/);
   assert.match(file(inv), /due on 20 Dec 2026/);
   assert.doesNotMatch(file(inv), /Thank you for your purchase/);
-  assert.match(file(quo), /quotation QUO-00001/);
-  assert.match(file(quo), /valid until 31 Dec 2026/);
   assert.match(buildShareMessage({ business, receipt: inv, url: 'https://x/r/t' }), /https:\/\/x\/r\/t$/);
-  assert.match(buildSignMessage({ business, receipt: quo, url: 'u' }), /accept quotation/);
   assert.match(buildSignMessage({ business, receipt: rec, url: 'u' }), /confirm you received receipt/);
 });
 
 test('items keep an optional unit and the PDF prints it', async () => {
   const base = { customerName: 'Ngozi', items: [{ description: 'Scrap copper', quantity: 50, unitPrice: 4200, unit: ' kg ' }, { description: 'Delivery', quantity: 1, unitPrice: 5000 }] };
-  const parsed = parseReceiptInput({ ...base, docType: 'quotation' });
+  const parsed = parseReceiptInput({ ...base, docType: 'invoice' });
   assert.equal(parsed.items[0].unit, 'kg');
   assert.equal(parsed.items[1].unit, '');
   const pdf = await buildReceiptPdf({
     business: { ...business, theme: 'classic' },
-    receipt: make('quotation', { items: parsed.items }),
+    receipt: make('invoice', { items: parsed.items }),
   });
   assert.equal(pdf.subarray(0, 5).toString(), '%PDF-');
+});
+
+test('conversion fields live on the receipt model', async () => {
+  const { default: Receipt } = await import('../src/models/Receipt.js');
+  for (const path of ['convertedTo', 'convertedFrom', 'convertedAt']) assert.ok(Receipt.schema.path(path), path);
+});
+
+test('quotations saved before the change still print and keep a label', async () => {
+  const old = make('quotation', { dueDate: new Date('2026-12-31T00:00:00Z') });
+  assert.equal(docTypeOf(old), 'quotation');
+  assert.match(pdfFilename(old), /^Quotation-/);
+  assert.ok((await buildReceiptPdf({ business, receipt: old, theme: 'classic' })).length > 1000);
+  const taxed = make('receipt', { taxRate: 7.5, tax: 225.04 }); // older receipts keep their tax
+  assert.ok((await buildReceiptPdf({ business, receipt: taxed, theme: 'classic' })).length > 1000);
 });

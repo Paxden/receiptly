@@ -7,15 +7,14 @@ test('computeTotals: subtotal, discount and tax', () => {
     { quantity: 2, unitPrice: 1500 },
     { quantity: 1, unitPrice: 500.5 },
   ];
-  const t = computeTotals(items, { discount: 500, taxRate: 7.5 });
+  const t = computeTotals(items, { discount: 500 });
   assert.equal(t.subtotal, 3500.5);
   assert.equal(t.discount, 500);
-  assert.equal(t.tax, 225.04); // 3000.5 * 7.5% = 225.0375
-  assert.equal(t.total, 3225.54);
+  assert.equal(t.total, 3000.5);
 });
 
 test('computeTotals: discount can never exceed the subtotal', () => {
-  const t = computeTotals([{ quantity: 1, unitPrice: 100 }], { discount: 999, taxRate: 10 });
+  const t = computeTotals([{ quantity: 1, unitPrice: 100 }], { discount: 999 });
   assert.equal(t.discount, 100);
   assert.equal(t.total, 0);
 });

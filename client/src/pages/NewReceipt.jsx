@@ -6,14 +6,17 @@ import ReceiptForm from '../components/ReceiptForm.jsx';
 import api, { errorMessage } from '../api.js';
 import { DOC_TYPES, DOC_TYPE_KEYS } from '../docTypes.js';
 
-// Step 1: pick receipt, invoice or quotation (?type=...). Step 2: the form for that type.
+// Step 1: pick receipt or invoice (?type=...). Step 2: the form for that type.
 export default function NewDocument() {
-  const { business } = useAuth();
+  const { business, businesses, switchBusiness } = useAuth();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const type = DOC_TYPES[params.get('type')] ? params.get('type') : null;
+  // step 1 (only with several companies): which company is this document from?
+  const chosen = businesses.length < 2 || params.get('company') === business.id;
+  const companyQuery = businesses.length > 1 ? `company=${business.id}&` : '';
 
   async function submit(payload) {
     setBusy(true);
@@ -29,14 +32,40 @@ export default function NewDocument() {
     }
   }
 
+  if (!chosen) {
+    return (
+      <div className="card narrow">
+        <h1>Which company is this for?</h1>
+        <p className="muted">The document uses that company's name, logo, signature and numbering.</p>
+        <div className="type-grid">
+          {businesses.map((b) => (
+            <button
+              key={b.id}
+              type="button"
+              className="type-card"
+              onClick={() => {
+                switchBusiness(b.id);
+                navigate(`/documents/new?company=${b.id}`);
+              }}
+            >
+              {b.logoDataUrl ? <img src={b.logoDataUrl} alt="" className="company-logo" /> : <Icon name="receipt" size={28} />}
+              <strong>{b.businessName}</strong>
+              {(b.ownerName || b.city) && <span>{b.ownerName || b.city}</span>}
+            </button>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
   if (!type) {
     return (
       <div className="card narrow">
-        <h1>What do you want to write?</h1>
+        <h1>What do you want to write for {business.businessName}?</h1>
         <p className="muted">Pick one. You can write the others any time.</p>
         <div className="type-grid">
           {DOC_TYPE_KEYS.map((key) => (
-            <Link key={key} to={`/documents/new?type=${key}`} className="type-card">
+            <Link key={key} to={`/documents/new?${companyQuery}type=${key}`} className="type-card">
               <Icon name={DOC_TYPES[key].icon} size={28} />
               <strong>{DOC_TYPES[key].label}</strong>
               <span>{DOC_TYPES[key].blurb}</span>
@@ -49,12 +78,13 @@ export default function NewDocument() {
 
   return (
     <>
-      <Link to="/documents/new" className="muted back-link">
+      <Link to={`/documents/new?${companyQuery.replace(/&$/, '')}`} className="muted back-link">
         <Icon name="back" /> Choose a different document
       </Link>
       <ReceiptForm
         key={type}
         docType={type}
+        itemMode={business.itemMode}
         currency={business.currency}
         heading={`New ${DOC_TYPES[type].noun}`}
         onSubmit={submit}

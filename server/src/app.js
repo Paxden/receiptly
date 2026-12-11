@@ -89,7 +89,7 @@ export function createApp() {
   app.use('/api/guest', guestLimiter, guestRoutes);
   app.use('/api/auth/forgot', forgotLimiter);
   app.use('/api/auth', authLimiter, authRoutes);
-  app.use('/api/business', businessRoutes);
+  app.use('/api/businesses', businessRoutes);
   app.use('/api/receipts', receiptRoutes);
   app.use('/api', notFound);
 

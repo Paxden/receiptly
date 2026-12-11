@@ -15,9 +15,9 @@ import { DOC_TYPES, DOC_TYPE_KEYS, fileMessage } from '../docTypes.js';
 // Guest mode: no account. Business details stay on this device (localStorage), the receipt PDF
 // is made by the server on request and nothing is saved there.
 const PROFILE_KEY = 'receiptly.guest.profile';
-const COUNTER_KEY = 'receiptly.guest.counter'; // receipts; invoices and quotations get their own suffix
+const COUNTER_KEY = 'receiptly.guest.counter'; // receipts; invoices get their own suffix
 const counterKey = (type) => (type === 'receipt' ? COUNTER_KEY : `${COUNTER_KEY}.${type}`);
-const PREFIX_FIELD = { receipt: ['receiptPrefix', 'RCT'], invoice: ['invoicePrefix', 'INV'], quotation: ['quotationPrefix', 'QUO'] };
+const PREFIX_FIELD = { receipt: ['receiptPrefix', 'RCT'], invoice: ['invoicePrefix', 'INV'] };
 
 const readJson = (key) => {
   try {
@@ -106,10 +106,7 @@ export default function Guest() {
       } catch {
         /* ignore */
       }
-      const totals = computeTotals(payload.items, {
-        discount: Number(payload.discount) || 0,
-        taxRate: Number(payload.taxRate) || 0,
-      });
+      const totals = computeTotals(payload.items, { discount: Number(payload.discount) || 0 });
       setResult({
         blob: res.data,
         url: URL.createObjectURL(res.data),
@@ -286,7 +283,7 @@ function GuestResult({ result, profile, onAnother }) {
       <section className="card upsell">
         <h2>Want to keep your documents?</h2>
         <p>
-          An account saves every receipt, invoice and quotation, lets you send one again any time from your list, and
+          An account saves every receipt and invoice, lets you send one again any time from your list, and
           shares it with a private link.
         </p>
         <Link to="/register" className="btn">

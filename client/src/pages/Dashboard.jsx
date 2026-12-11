@@ -1,25 +1,27 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import Icon from '../components/Icon.jsx';
 import { canShareFiles, sharePdfFile } from '../shareReceipt.js';
 import api, { errorMessage } from '../api.js';
 import { TableSkeleton, Skeleton } from '../components/Skeleton.jsx';
 import { useToast } from '../toast.jsx';
-import { formatDate, formatMoney } from '../money.js';
+import { formatDate, formatMoney, formatMoneyShort } from '../money.js';
 import { DOC_TYPES, DOC_TYPE_KEYS, docConfig, pdfName } from '../docTypes.js';
 
 function statusBadge(r) {
   if (r.status === 'void') return <span className="badge bad">Void</span>;
+  if (r.convertedTo) return <span className="badge good">Paid</span>;
   if (r.sharedAt || r.emailedAt) return <span className="badge good">{r.sharedAt ? 'Shared' : 'Emailed'}</span>;
   return <span className="badge">Issued</span>;
 }
 
 
 // One table row. Memoised: the list only re-renders the row whose data or busy state changed.
-const DocRow = memo(function DocRow({ r, busy, onShare, onEmail }) {
+const DocRow = memo(function DocRow({ r, busy, onShare, onEmail, onOpen }) {
   const noun = docConfig(r).noun;
   return (
-    <tr>
+    // the whole row opens the document; the buttons inside keep their own jobs
+    <tr className="row-link" onClick={(e) => !e.target.closest('a, button') && onOpen(r._id)}>
       <td>
         <Link to={`/receipts/${r._id}`}>{r.receiptNumber}</Link>
         <span className="type-tag">{docConfig(r).label}</span>
@@ -29,7 +31,9 @@ const DocRow = memo(function DocRow({ r, busy, onShare, onEmail }) {
         {r.customerName}
         <span className="status-inline">{statusBadge(r)}</span>
       </td>
-      <td className="num">{formatMoney(r.total, r.currency)}</td>
+      <td className="num" title={formatMoney(r.total, r.currency)}>
+        {formatMoneyShort(r.total, r.currency)}
+      </td>
       <td className="col-status">{statusBadge(r)}</td>
       <td className="row-actions">
         {r.status !== 'void' && (
@@ -65,6 +69,8 @@ const DocRow = memo(function DocRow({ r, busy, onShare, onEmail }) {
 
 export default function Dashboard() {
   const toast = useToast();
+  const navigate = useNavigate();
+  const openDoc = useCallback((id) => navigate(`/receipts/${id}`), [navigate]);
   const [stats, setStats] = useState(null);
   const [data, setData] = useState({ receipts: [], total: 0, pages: 1 });
   const [q, setQ] = useState('');
@@ -195,12 +201,12 @@ export default function Dashboard() {
         <div className="stats">
           <div className="card stat">
             <span className="muted">This month</span>
-            <strong>{formatMoney(stats.thisMonth.total, stats.currency)}</strong>
+            <strong title={formatMoney(stats.thisMonth.total, stats.currency)}>{formatMoneyShort(stats.thisMonth.total, stats.currency, 1e9)}</strong>
             <span className="muted">{stats.thisMonth.count} receipts</span>
           </div>
           <div className="card stat">
             <span className="muted">All time</span>
-            <strong>{formatMoney(stats.allTime.total, stats.currency)}</strong>
+            <strong title={formatMoney(stats.allTime.total, stats.currency)}>{formatMoneyShort(stats.allTime.total, stats.currency, 1e9)}</strong>
             <span className="muted">{stats.allTime.count} receipts</span>
           </div>
         </div>
@@ -259,7 +265,7 @@ export default function Dashboard() {
               </thead>
               <tbody>
                 {data.receipts.map((r) => (
-                  <DocRow key={r._id} r={r} busy={busyId === r._id} onShare={shareWhatsApp} onEmail={emailReceipt} />
+                  <DocRow key={r._id} r={r} busy={busyId === r._id} onShare={shareWhatsApp} onEmail={emailReceipt} onOpen={openDoc} />
                 ))}
               </tbody>
             </table>

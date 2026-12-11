@@ -12,7 +12,6 @@ import { DOC_TYPES, DOC_TYPE_KEYS, THEMES } from '../docTypes.js';
 const SAMPLE = {
   receipt: { no: 'RCT-00042', side: 'Paid by', sideValue: 'Bank transfer', stamp: 'PAID', total: 'NGN 32,500.00' },
   invoice: { no: 'INV-00017', side: 'Due', sideValue: '16 Dec 2026', stamp: 'DUE', total: 'NGN 32,500.00' },
-  quotation: { no: 'QUO-00008', side: 'Valid until', sideValue: '30 Dec 2026', stamp: 'OFFER', total: 'NGN 32,500.00' },
 };
 
 function HeroSlip() {
@@ -78,14 +77,14 @@ function HeroSlip() {
 
 const STEPS = [
   ['business', 'Add your business', 'Upload your logo, enter your details and pick how your documents look. You do this once.'],
-  ['write', 'Write the document', 'Choose receipt, invoice or quotation. Add each item with its quantity, unit and price.'],
+  ['write', 'Write the document', 'Choose receipt or invoice. Add each item with its quantity, unit and price.'],
   ['send', 'Send the PDF', 'Share it on WhatsApp with the PDF attached, or email it. Send it again any time from your list.'],
 ];
 
 const FEATURES = [
   ['brand', 'Your logo on everything', 'Every PDF carries your logo, address, phone number and registration number.'],
   ['sign', 'Customer signature', 'The customer signs on your phone or on their own, and the signature prints on the PDF.'],
-  ['number', 'Numbered for you', 'Receipts, invoices and quotations each count up on their own, with a prefix you choose.'],
+  ['number', 'Numbered for you', 'Receipts and invoices each count up on their own, with a prefix you choose and the year added, like ZSR-2026-00001.'],
   ['guest', 'No account needed to try', 'Write a document as a guest. Nothing is saved on our servers.'],
 ];
 
@@ -113,7 +112,7 @@ export default function Landing() {
         <section className="lp-hero">
           <div className="lp-wrap lp-hero-inner">
             <div className="lp-hero-copy">
-              <h1>Receipts, invoices and quotations that look like your business.</h1>
+              <h1>Receipts and invoices that look like your business.</h1>
               <p className="lp-lede">
                 Add your logo once. Write a document in a minute and send the PDF to your customer on WhatsApp.
               </p>
